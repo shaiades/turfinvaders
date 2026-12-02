@@ -58,6 +58,13 @@ const REST_PIN_MAX = 10; // >= this many knocks in the rest window → turf is h
 const ZIP_SCAN_LIMIT = 15; // best-scored ZIPs per office considered for inventory
 const RING_DEDUPE_M = 120; // history ring whose centroid sits this close to a turf = duplicate
 const MAX_PIN_ROWS = 30000; // safety cap on the rest-window pin fetch
+// Sector cohesion (owner ask 2026-12-02): "do not send vans too far apart —
+// they should all go north, or east, or south". The first van dealt in an
+// office anchors the day's sector; every other van's ZIP scores are scaled
+// by distance from that anchor, so the office hunts one part of the county.
+const SECTOR_FREE_KM = 8; // this close to the anchor costs nothing
+const SECTOR_FLOOR = 0.35; // a ZIP across the county keeps at most 35% of its score
+const SECTOR_FADE_KM = 35; // score fades from 1 → floor across these km past the free zone
 
 // ── Time helpers (everything business-facing runs on LA time) ────────────────
 const LA = "America/Los_Angeles";
@@ -142,6 +149,30 @@ function insideBoundary(lat: number, lng: number, polys: ZctaBoundary): boolean 
     }
   }
   return inside;
+}
+
+/** Rough ZCTA center: mean of the outer-ring vertices (plenty for sector
+ *  distances measured in miles). */
+function boundaryCenter(polys: ZctaBoundary): LatLng {
+  let lat = 0,
+    lng = 0,
+    n = 0;
+  for (const poly of polys) {
+    for (const [la, ln] of poly[0] ?? []) {
+      lat += la;
+      lng += ln;
+      n++;
+    }
+  }
+  return n > 0 ? { lat: lat / n, lng: lng / n } : { lat: 0, lng: 0 };
+}
+
+/** 1 inside the free radius, fading linearly to SECTOR_FLOOR across
+ *  SECTOR_FADE_KM — keeps the office's vans in one sector of the county. */
+function sectorFactor(distKm: number): number {
+  if (distKm <= SECTOR_FREE_KM) return 1;
+  const fade = Math.min((distKm - SECTOR_FREE_KM) / SECTOR_FADE_KM, 1);
+  return 1 - fade * (1 - SECTOR_FLOOR);
 }
 
 type BBox = { s: number; n: number; w: number; e: number };
@@ -554,13 +585,25 @@ async function runAssign(opts: {
   const plan: PlanItem[] = [];
   const vanPlans: Array<Record<string, unknown>> = [];
   const shortfallZips: Array<{ zip: string; missing: number }> = [];
+  // First van dealt per office anchors the day's sector (north/east/south…);
+  // later vans' ZIPs are score-scaled by distance from it.
+  const sectorAnchor = new Map<string, LatLng>();
 
   for (const van of rotated) {
-    const ranked = (byOffice.get(van.office) ?? []).filter((s) => !takenZips.has(s.zip));
+    const anchor = sectorAnchor.get(van.office) ?? null;
+    const ranked = (byOffice.get(van.office) ?? [])
+      .filter((s) => !takenZips.has(s.zip))
+      .map((s) => {
+        const boundary = boundaries.get(s.zip);
+        if (!anchor || !boundary) return { zs: s, eff: s.score, distKm: null as number | null };
+        const distKm = haversineM(anchor, boundaryCenter(boundary)) / 1000;
+        return { zs: s, eff: s.score * sectorFactor(distKm), distKm };
+      })
+      .sort((a, b) => b.eff - a.eff);
     const needed = van.members.length * turfsPer;
     let dealt = false;
 
-    for (const zs of ranked.slice(0, ZIP_SCAN_LIMIT)) {
+    for (const { zs, distKm } of ranked.slice(0, ZIP_SCAN_LIMIT)) {
       const boundary = boundaries.get(zs.zip);
       if (!boundary) continue;
 
@@ -652,6 +695,7 @@ async function runAssign(opts: {
               ...zs.reasons,
               rest_pins_in_turf: turf.restPins,
               promoted_from_history: isRing ? turf.id.slice(5) : undefined,
+              sector_distance_km: distKm === null ? undefined : Math.round(distKm * 10) / 10,
             },
             write: isRing
               ? { kind: "insert", ringId: turf.id.slice(5), polygon: turf.polygon_coordinates }
@@ -672,6 +716,9 @@ async function runAssign(opts: {
       }
 
       takenZips.add(zs.zip);
+      if (!sectorAnchor.has(van.office)) {
+        sectorAnchor.set(van.office, boundaryCenter(boundary));
+      }
       vanPlans.push({
         van: van.name,
         office: van.office,
@@ -679,6 +726,7 @@ async function runAssign(opts: {
         city: zs.perf.top_city,
         zip_score: zs.score,
         peak_hours: zs.perf.peak_hours,
+        sector_distance_km: distKm === null ? undefined : Math.round(distKm * 10) / 10,
         canvassers: memberLines,
         turfs_dealt: take,
         turfs_needed: needed,
