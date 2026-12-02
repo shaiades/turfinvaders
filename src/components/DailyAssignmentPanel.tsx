@@ -31,6 +31,7 @@ type RunRow = {
       city?: string | null;
       zip_score?: number;
       peak_hours?: number[];
+      sector_distance_km?: number;
       note?: string;
       canvassers?: Array<{ canvasser: string; turfs: string[] }>;
       turfs_dealt?: number;
@@ -197,6 +198,11 @@ export function DailyAssignmentPanel() {
                         {(v.peak_hours ?? []).length > 0 && (
                           <span className="text-xs text-muted-foreground">
                             best knock: {(v.peak_hours ?? []).map(hourLabel).join(" · ")}
+                          </span>
+                        )}
+                        {typeof v.sector_distance_km === "number" && (
+                          <span className="text-xs text-muted-foreground tabular-nums">
+                            {v.sector_distance_km} km from lead van
                           </span>
                         )}
                       </>
