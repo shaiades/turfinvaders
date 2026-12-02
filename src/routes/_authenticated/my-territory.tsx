@@ -26,6 +26,7 @@ import {
 } from "@/components/AreaDetailsSheet";
 import { AssignZipSheet, type AssignableCaptain } from "@/components/AssignZipSheet";
 import { ZipCaptainAssigner } from "@/components/ZipCaptainAssigner";
+import { DailyAssignmentPanel } from "@/components/DailyAssignmentPanel";
 import { useZipTints, useZipAssignmentActions } from "@/hooks/useZipAssignments";
 import {
   fetchAllRepcardTerritoryRows,
@@ -1271,6 +1272,12 @@ function ManagerTerritoryView({
             }
           />
         </div>
+
+        {/* Daily Assignment Engine (owner ask 2026-12-02): the morning plan —
+            van → ZIP → canvasser → turf, with scores and peak knock windows.
+            Run Now / enable toggle live here; the engine itself is the
+            daily-area-assignment edge function on a 5:30 AM PT cron. */}
+        {canAssign && <DailyAssignmentPanel />}
 
         {/* Captain-first batch assignment: "Assigning to captain" + "ZIP codes
             you want assigned to that captain" (owner's sections, 2026-09-11).
