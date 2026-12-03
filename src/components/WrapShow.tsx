@@ -23,7 +23,6 @@ import {
   finaleTierFor,
   type ArcadeRules,
 } from "@/lib/canvasser-arcade";
-import { BOSS_BOUNTY } from "@/lib/canvasserPay";
 import { laTodayISO } from "@/lib/dates";
 import { renderShareCard, shareOrDownloadCard } from "@/lib/share-card";
 
@@ -80,7 +79,6 @@ const KINDS = [
   "leads",
   "sits",
   "sales",
-  "boss",
   "earned",
   "rank",
   "badges",
@@ -96,7 +94,6 @@ const FINALE_KINDS: readonly Kind[] = [
   "leads",
   "sits",
   "sales",
-  "boss",
   "earned",
   "rank",
   "finale",
@@ -130,8 +127,8 @@ export function WrapShow({ scope, onClose }: { scope: WrapScope; onClose: () => 
 
   // Celebration per card: confetti is motion (skipped under reduced-motion),
   // while sound + haptics ride their own prefs so they still fire when motion
-  // is off. The hits: sales → coins, boss → a chest (defeat) or a low hit,
-  // badges → a level-up fanfare, a rank climb → a quick blip.
+  // is off. The hits: sales → coins, badges → a level-up fanfare, a rank
+  // climb → a quick blip.
   useEffect(() => {
     if (d.loading) return;
     const fire = (colors: string[]) => {
@@ -141,13 +138,6 @@ export function WrapShow({ scope, onClose }: { scope: WrapScope; onClose: () => 
     if (kind === "sales" && d.vol > 0) {
       fire(["#ffcf33", "#3be089", "#22e6ff"]);
       arcadeCue("coin", [20, 20]);
-    } else if (kind === "boss") {
-      if (d.boss.bossesDefeated > 0) {
-        fire(["#ffcf33", "#ff3d9a"]);
-        arcadeCue("chest", [40, 30, 90]);
-      } else if (d.todayVol > 0) {
-        arcadeCue("boss", 30);
-      }
     } else if (kind === "badges") {
       if (d.badges.some((b) => b.unlocked)) fire(["#ff3d9a", "#22e6ff", "#ffcf33"]);
       arcadeCue("levelup", [20, 20, 20]);
@@ -159,17 +149,7 @@ export function WrapShow({ scope, onClose }: { scope: WrapScope; onClose: () => 
     ) {
       arcadeCue("rank", 25);
     }
-  }, [
-    kind,
-    reduced,
-    d.loading,
-    d.vol,
-    d.todayVol,
-    d.boss.bossesDefeated,
-    d.badges,
-    d.rank,
-    d.morningRank,
-  ]);
+  }, [kind, reduced, d.loading, d.vol, d.badges, d.rank, d.morningRank]);
 
   const next = () => setI((n) => Math.min(n + 1, kinds.length - 1));
   const prev = () => setI((n) => Math.max(n - 1, 0));
@@ -185,7 +165,7 @@ export function WrapShow({ scope, onClose }: { scope: WrapScope; onClose: () => 
         sits: d.sits,
         sitRateLabel: d.sitRate.rate != null ? `${Math.round(d.sitRate.rate * 100)}% sit` : "—",
         salesLabel: fmtVol(d.vol),
-        bonusLabel: `$1,500 chests · ${d.boss.bossesDefeated} 🧰`,
+        bonusLabel: `${d.pts} pts`,
       });
       await shareOrDownloadCard(blob, `turf-invaders-${laTodayISO()}.png`);
     } catch {
@@ -378,35 +358,6 @@ function WrapCard({
           <CountUp to={d.vol} reduced={reduced} format={(n) => money(n)} />
         </CardStat>
       );
-    case "boss":
-      return (
-        <>
-          <p className="font-display text-xs uppercase tracking-widest text-[var(--kombat-gold)]">
-            $1,500 chase · damage today
-          </p>
-          <p className="mt-2 font-display text-4xl tabular-nums text-[var(--kombat-red)]">
-            <CountUp to={d.todayVol} reduced={reduced} format={(n) => money(n)} />
-          </p>
-          <BossDamageBar
-            hpLeft={d.boss.hpLeft}
-            hpMax={d.boss.hpMax}
-            todayVol={d.todayVol}
-            reduced={reduced}
-          />
-          <p className="mt-3 text-sm text-muted-foreground">
-            {d.boss.bossesDefeated > 0 ? (
-              <span className="text-[var(--kombat-gold)]">
-                🧰 {d.boss.bossesDefeated} boss{d.boss.bossesDefeated === 1 ? "" : "es"} down ·{" "}
-                {money(d.boss.bonusEarned)}
-              </span>
-            ) : (
-              <>
-                {money(d.boss.hpLeft)} to the next {money(BOSS_BOUNTY)}
-              </>
-            )}
-          </p>
-        </>
-      );
     case "earned":
       return (
         <>
@@ -458,30 +409,28 @@ function WrapCard({
     case "badges":
       return (
         <>
-          {/* Phase 4 §1: the XP level/titles beat is retired — badges (the
-              pay-tied survivors) carry this card alone. */}
+          {/* Phase 4 §1: the XP level/titles beat is retired — badges carry
+              this card alone. */}
           <p className="font-display text-xs uppercase tracking-widest text-muted-foreground">
             Trophies
           </p>
           <div className="mt-5 flex flex-wrap justify-center gap-2">
-            {d.badges
-              .filter((b) => b.def.id === "boss_slayer")
-              .map((b) => (
-                <span
-                  key={b.def.id}
-                  title={b.def.blurb}
-                  className={`flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs ${
-                    b.unlocked
-                      ? "border-[var(--kombat-gold)] text-foreground"
-                      : "border-border text-muted-foreground/40"
-                  }`}
-                >
-                  <span aria-hidden className={b.unlocked ? "" : "grayscale"}>
-                    {b.def.icon}
-                  </span>
-                  {b.def.label}
+            {d.badges.map((b) => (
+              <span
+                key={b.def.id}
+                title={b.def.blurb}
+                className={`flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs ${
+                  b.unlocked
+                    ? "border-[var(--kombat-gold)] text-foreground"
+                    : "border-border text-muted-foreground/40"
+                }`}
+              >
+                <span aria-hidden className={b.unlocked ? "" : "grayscale"}>
+                  {b.def.icon}
                 </span>
-              ))}
+                {b.def.label}
+              </span>
+            ))}
           </div>
         </>
       );
@@ -495,8 +444,9 @@ function WrapCard({
             <li className="flex items-start gap-2">
               <span aria-hidden>🎯</span>
               <span className="text-sm">
-                <span className="text-[var(--kombat-gold)]">{money(d.boss.hpLeft)}</span> to the
-                next {money(BOSS_BOUNTY)} bonus
+                Every sale tomorrow pays{" "}
+                <span className="text-[var(--kombat-gold)]">commission in cash</span> — stack points
+                for the $35/hr tier
               </span>
             </li>
             {d.sitRate.rate != null && (
@@ -546,7 +496,7 @@ function WrapCard({
                 value={d.sitRate.rate != null ? `${Math.round(d.sitRate.rate * 100)}%` : "—"}
               />
               <Mini label="Sales" value={fmtVol(d.vol)} />
-              <Mini label="Bonus" value={`🧰${d.boss.bossesDefeated}`} />
+              <Mini label="Pts" value={String(d.pts)} />
             </div>
           </div>
           <button
@@ -584,41 +534,6 @@ function CardStat({
         {children}
       </p>
     </>
-  );
-}
-
-/** Boss health bar that starts at today's pre-damage HP and chips down to the
- *  real remaining HP — the visible "hit". Snaps under reduced motion. */
-function BossDamageBar({
-  hpLeft,
-  hpMax,
-  todayVol,
-  reduced,
-}: {
-  hpLeft: number;
-  hpMax: number;
-  todayVol: number;
-  reduced: boolean;
-}) {
-  const before = Math.min(hpMax, hpLeft + todayVol);
-  const [pct, setPct] = useState(reduced ? hpLeft / hpMax : before / hpMax);
-  useEffect(() => {
-    if (reduced) return;
-    const t = setTimeout(() => setPct(hpLeft / hpMax), 420);
-    return () => clearTimeout(t);
-  }, [hpLeft, hpMax, reduced]);
-  return (
-    <div className="mt-5 h-5 w-full overflow-hidden rounded-md border border-border bg-foreground/5">
-      <div
-        className="h-full rounded-[3px] transition-[width] duration-[1100ms] ease-out"
-        style={{
-          width: `${Math.max(0, Math.min(1, pct)) * 100}%`,
-          background:
-            "linear-gradient(90deg, color-mix(in oklab, var(--kombat-red) 55%, transparent), var(--kombat-red))",
-          boxShadow: "0 0 16px var(--kombat-red)",
-        }}
-      />
-    </div>
   );
 }
 
@@ -663,8 +578,8 @@ function FinaleWrapSlide({ uid, rules }: { uid: string | undefined; rules: Arcad
       </p>
       {nxt && !loading && (
         <p className="mt-3 max-w-xs text-sm text-muted-foreground">
-          {Math.ceil(nxt.toGo)} pts to {nxt.next.label}. Sits score heaviest — every sit
-          drains the $100K Boss ($1,500 per $100K sold); tomorrow's first knock starts the climb.
+          {Math.ceil(nxt.toGo)} pts to {nxt.next.label}. Sits score heaviest — every sit drains the
+          $100K Boss ($1,500 per $100K sold); tomorrow's first knock starts the climb.
         </p>
       )}
       {!nxt && !loading && (

@@ -1,20 +1,28 @@
 // DISPLAY-ONLY mirror of public.calc_weekly_paycheck.
 //
 // The authoritative pay engine lives in Postgres — latest definition:
-// supabase/migrations/20261002150000_second_meal_rule.sql (v8: a day earns
-// its single meal-premium hour when EITHER the first meal OR the >10h
-// second meal — LC 512 — was missed/late; v7 in 20260913040000: WCC-
-// cancelled sales — leads.sale_cancelled_at — pay no commission and earn no
-// monthly volume bonus; sales paid in an already-approved run are recovered
-// by create_payroll_run's ledgered clawback pass, capped at each week's
-// commission). If the SQL changes, change this file in the same commit.
-// These helpers are for dashboard hints and projections only; real paychecks
-// must come from the calc_weekly_paycheck RPC (via getWeeklyPaycheck/
-// getWeeklyPaychecks server fns).
+// supabase/migrations/20261203120000_role_cards_pay_plan.sql (v12: the
+// role-cards plan, owner decisions 2026-12-02). If the SQL changes, change
+// this file in the same commit. These helpers are for dashboard hints and
+// projections only; real paychecks must come from the calc_weekly_paycheck
+// RPC (via getWeeklyPaycheck/getWeeklyPaychecks server fns).
+//
+// ROLE-CARDS PLAN (workweeks starting 2026-12-08, the only plan this mirror
+// speaks): tiered hourly by weekly points — $18 at 0–3, $28 at 4–7, $35 at
+// 8+ — plus commission on own confirmed sales, 1% at 0–3 points and 2% from
+// 4. No sit bonus, no Monster bonus, no monthly $100K volume bonus, and the
+// old rank ladder (Jr. Silver→Captain) no longer touches pay: role cards
+// are the only progression. The SQL keeps the legacy math internally for
+// weeks BEFORE the cutover (historical recalc stays byte-identical); those
+// weeks' numbers come from the RPC rows, never from these constants.
+
+/** First workweek (Mon, LA time) paid under the role-cards plan. Weeks
+ *  before this pay the legacy plan inside the SQL engine. */
+export const PAY_PLAN_CUTOVER = "2026-12-08";
 
 /** Points: a pitch-miss sit = 1 pt, a sale = 2 pts (demos_sits includes sale rows). */
-export const POINTS_TIER_MID = 3;
-export const POINTS_TIER_TOP = 7;
+export const POINTS_TIER_MID = 4;
+export const POINTS_TIER_TOP = 8;
 
 /** Weekly points from daily_logs vectors. demos_sits already includes sale
  *  rows, so demosSits + sales ≡ pitch-miss sits × 1 + sales × 2 — the same
@@ -24,7 +32,7 @@ export function weeklyPoints(demosSits: number, sales: number): number {
 }
 
 export const HOURLY_BASE = 18;
-export const HOURLY_MID = 30;
+export const HOURLY_MID = 28;
 export const HOURLY_TOP = 35;
 
 /** CA LC 512: a WORKDAY over this many hours owes a SECOND 30-min meal
@@ -54,51 +62,17 @@ export const REST_BREAK_MIN_MINUTES = 10;
 
 export const COMMISSION_BASE = 0.01;
 export const COMMISSION_TOP = 0.02;
+/** Weekly points at which commission steps 1% → 2% (same line as the $28 tier). */
+export const COMMISSION_TOP_THRESHOLD = POINTS_TIER_MID;
 
-export const SIT_BONUS_THRESHOLD = 3;
-export const SIT_BONUS_PER = 50;
-export const SIT_BONUS_PER_ELEVATED = 75;
-
-export const MONSTER_BONUS = 500;
-export const MONSTER_THRESHOLD = 10;
-
-/** Ranks whose hourly rate and commission are locked at the top tier. */
-export const RATE_LOCK_RANKS = ["Jr. Diamond", "Sr. Diamond", "Captain"] as const;
-/** Ranks that earn the elevated per-sit bonus. */
-export const ELEVATED_SIT_BONUS_RANKS = ["Sr. Gold", ...RATE_LOCK_RANKS] as const;
-
-/** Monthly Volume Bonus: $1,500 per full $100k of confirmed sale volume
- *  in a calendar month (computed by calc_monthly_paycheck). */
-export const VOLUME_BONUS_STEP = 100_000;
-export const VOLUME_BONUS_PER = 1_500;
-
-export function volumeBonusForMonthRevenue(revenue: number): number {
-  return Math.floor(Math.max(0, revenue) / VOLUME_BONUS_STEP) * VOLUME_BONUS_PER;
-}
-
-/** Starting Pay Lock lifecycle (profiles.pay_lock_status). While 'reverted',
- *  the RATE_LOCK_RANKS rate lock is suspended and comp follows the normal
- *  weekly point tiers; rank and the $75 sit bonus are retained. */
-export type PayLockStatus = "active" | "warned" | "reverted";
-/** Minimum rolling 4-week sit average to keep the pay lock. */
-export const PAY_LOCK_MIN_ROLLING_AVG = 5;
-
-export function payRateForPoints(points: number, rank?: string | null): number {
-  if (rank && (RATE_LOCK_RANKS as readonly string[]).includes(rank)) return HOURLY_TOP;
+export function payRateForPoints(points: number): number {
   if (points >= POINTS_TIER_TOP) return HOURLY_TOP;
   if (points >= POINTS_TIER_MID) return HOURLY_MID;
   return HOURLY_BASE;
 }
 
-export function commissionRateForPoints(points: number, rank?: string | null): number {
-  if (rank && (RATE_LOCK_RANKS as readonly string[]).includes(rank)) return COMMISSION_TOP;
-  return points >= POINTS_TIER_TOP ? COMMISSION_TOP : COMMISSION_BASE;
-}
-
-export function sitBonusPerForRank(rank?: string | null): number {
-  return rank && (ELEVATED_SIT_BONUS_RANKS as readonly string[]).includes(rank)
-    ? SIT_BONUS_PER_ELEVATED
-    : SIT_BONUS_PER;
+export function commissionRateForPoints(points: number): number {
+  return points >= COMMISSION_TOP_THRESHOLD ? COMMISSION_TOP : COMMISSION_BASE;
 }
 
 /** Base-pay hours come exclusively from clocked time_entries: full worked
@@ -122,7 +96,9 @@ export type WeekHoursSplit = { reg: number; ot: number; dt: number };
  *  verify:overtime script asserts both stay in step. */
 export function splitWeekHours(dayHours: number[]): WeekHoursSplit {
   const workedAllSeven = dayHours.length === 7 && dayHours.every((h) => h > 0);
-  let reg = 0, ot = 0, dt = 0;
+  let reg = 0,
+    ot = 0,
+    dt = 0;
   dayHours.forEach((h, i) => {
     const is7th = workedAllSeven && i === 6;
     if (is7th) {
@@ -142,7 +118,9 @@ export function splitWeekHours(dayHours: number[]): WeekHoursSplit {
 }
 
 /** Premium dollars on top of straight-time-for-all-hours, given the split
- *  and the week's flat-sum bonuses + commission (Alvarado / DLSE 49.2.4). */
+ *  and the week's flat-sum bonuses + commission (Alvarado / DLSE 49.2.4).
+ *  flatBonus is 0 under the role-cards plan; the parameter stays because
+ *  legacy weeks (and the SQL's legacy branch) still blend flat bonuses. */
 export function overtimePremiumPay(
   split: WeekHoursSplit,
   hourlyRate: number,

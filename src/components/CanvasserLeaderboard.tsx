@@ -3,7 +3,6 @@ import { useAuth } from "@/hooks/useAuth";
 import { ArcadeCard, ArcadeSkeleton } from "@/components/arcade";
 import { RepAvatar } from "@/components/RepAvatar";
 import { useRepCartoons, cartoonFor } from "@/hooks/useRepCartoons";
-import { BossMeter } from "@/components/BossMeter";
 import { VanWarsRace } from "@/components/VanWarsRace";
 import { NewChallengerFx, type ChallengerMoment } from "@/components/NewChallengerFx";
 import { FinalRound, finaleTabVisible } from "@/components/FinalRound";
@@ -17,7 +16,6 @@ import {
 } from "@/hooks/useCanvasserArcade";
 import { captureMorningRank } from "@/hooks/useWrapData";
 import { haptic } from "@/lib/arcade-fx";
-import { BOSS_HP } from "@/lib/canvasserPay";
 import { HOURLY_BASE, HOURLY_MID, HOURLY_TOP, POINTS_TIER_MID, POINTS_TIER_TOP } from "@/lib/pay";
 import { useQuery } from "@tanstack/react-query";
 import { getDispatchProduction } from "@/lib/dispatch.functions";
@@ -48,15 +46,14 @@ type Tab = "day" | "week" | "month" | "finale";
 const fmtVol = (n: number) =>
   n >= 10_000 ? `$${Math.round(n / 1000)}K` : `$${Math.round(n).toLocaleString()}`;
 const firstName = (name: string) => name.split(" ")[0];
-const bonusCount = (vol: number) => Math.floor(Math.max(0, vol) / BOSS_HP);
 
 // useLayoutEffect warns during SSR; fall back to useEffect on the server.
 const useIsoLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect;
 
 export function CanvasserLeaderboard() {
   const { user, previewCanvasserId } = useAuth();
-  // View As canvasser pick: the highlighted "you" row, BossMeter and rank
-  // haptics follow the picked player — reads + local effects only.
+  // View As canvasser pick: the highlighted "you" row and rank haptics
+  // follow the picked player — reads + local effects only.
   const selfId = previewCanvasserId ?? user?.id;
   const cartoons = useRepCartoons().data;
   const reduced = usePrefersReducedMotion();
@@ -167,9 +164,7 @@ export function CanvasserLeaderboard() {
             rivalName: rival.name,
             rivalCartoon: cartoonFor(cartoons, rival.name),
             deficit:
-              selfMove === "down"
-                ? Math.max(1, Math.ceil(rival.pts - rows[i].pts) + 1)
-                : undefined,
+              selfMove === "down" ? Math.max(1, Math.ceil(rival.pts - rows[i].pts) + 1) : undefined,
           });
         }
       }
@@ -243,9 +238,7 @@ export function CanvasserLeaderboard() {
 
   return (
     <div className="space-y-4">
-      {challenger && (
-        <NewChallengerFx moment={challenger} onDone={() => setChallenger(null)} />
-      )}
+      {challenger && <NewChallengerFx moment={challenger} onDone={() => setChallenger(null)} />}
       {/* SOLO | VAN WARS — the top-level switch */}
       <div className="flex gap-1.5 rounded-xl border border-border bg-surface p-1.5">
         {(["solo", "vanwars"] as const).map((m) => (
@@ -299,39 +292,38 @@ export function CanvasserLeaderboard() {
 
           {/* Leagues — Main / Rookies / Risers (Phase 4 §5) */}
           {tab !== "finale" && (
-          <div className="flex gap-1 rounded-lg border border-border bg-surface p-1">
-            {(
-              [
-                ["main", "Main"],
-                ["rookies", "Rookies"],
-                ["risers", "Risers"],
-              ] as const
-            ).map(([k, label]) => (
-              <button
-                key={k}
-                type="button"
-                onClick={() => setLeague(k)}
-                className={`min-h-11 flex-1 rounded-md px-3 py-1.5 font-display text-[10px] uppercase tracking-widest transition md:min-h-0 ${
-                  league === k
-                    ? "bg-[color-mix(in_oklab,var(--accent)_18%,transparent)] text-[var(--accent)] shadow-[0_0_18px_-4px_var(--accent)]"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
+            <div className="flex gap-1 rounded-lg border border-border bg-surface p-1">
+              {(
+                [
+                  ["main", "Main"],
+                  ["rookies", "Rookies"],
+                  ["risers", "Risers"],
+                ] as const
+              ).map(([k, label]) => (
+                <button
+                  key={k}
+                  type="button"
+                  onClick={() => setLeague(k)}
+                  className={`min-h-11 flex-1 rounded-md px-3 py-1.5 font-display text-[10px] uppercase tracking-widest transition md:min-h-0 ${
+                    league === k
+                      ? "bg-[color-mix(in_oklab,var(--accent)_18%,transparent)] text-[var(--accent)] shadow-[0_0_18px_-4px_var(--accent)]"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
           )}
 
-          {/* Month view carries the $100K boss + the points/$ ranking toggle. */}
+          {/* Month view carries the points/$ ranking toggle. */}
           {tab === "month" && (
             <>
-              {selfId && <BossMeter userId={selfId} />}
               <div className="flex gap-1 rounded-lg border border-border bg-surface p-1">
                 {(
                   [
                     ["pts", "Points"],
-                    ["bonus", "Bonus Race · $"],
+                    ["bonus", "Volume · $"],
                   ] as const
                 ).map(([k, label]) => (
                   <button
@@ -387,7 +379,6 @@ export function CanvasserLeaderboard() {
                 selfId={selfId}
                 cartoons={cartoons}
                 metric={metric}
-                showBonuses={tab === "month"}
                 reduced={reduced}
               />
 
@@ -397,7 +388,7 @@ export function CanvasserLeaderboard() {
                   <header className="flex items-center justify-between border-b border-border px-4 py-3">
                     <h2 className="font-display text-xs uppercase tracking-widest text-neon">
                       {metric === "vol"
-                        ? "Bonus Race · $"
+                        ? "Volume · $"
                         : metric === "lds"
                           ? "Leads Set Today"
                           : "High Scores · Pts"}
@@ -457,16 +448,13 @@ function Podium({
   selfId,
   cartoons,
   metric,
-  showBonuses = false,
   reduced,
 }: {
   rows: LadderRow[];
   selfId: string | undefined;
   cartoons: Map<string, { name: string; portrait: string | null; full: string | null }> | undefined;
-  /** The hero number: points, Bonus-Race $, or Today's leads set. */
+  /** The hero number: points, Volume $, or Today's leads set. */
   metric: Metric;
-  /** Month tab: each top-3's banked $1,500 chests ride under the name. */
-  showBonuses?: boolean;
   reduced: boolean;
 }) {
   // Visual order: #2 left, #1 center (tallest), #3 right.
@@ -519,13 +507,6 @@ function Podium({
                     ? `${r.ld} ld${r.ld === 1 ? "" : "s"}`
                     : `${r.pts} pts`}
               </span>
-              {/* Month podium: banked $1,500 chests, in dollars not mystery
-                  icons (Phase 4 §6) */}
-              {showBonuses && bonusCount(r.vol) > 0 && (
-                <span className="font-display text-[10px] tabular-nums text-[var(--kombat-gold)]">
-                  {bonusCount(r.vol)} × $1,500
-                </span>
-              )}
               {/* The non-ranking metrics ride under the hero number so the
                   top spots show the money and leads the moment they land. A $0 /
                   0-lead part drops out so a fresh podium stays clean. */}
@@ -575,7 +556,6 @@ function ScoreRow({
   metric: Metric;
   reduced: boolean;
 }) {
-  const bonuses = bonusCount(r.vol);
   return (
     <li
       data-row-id={r.id}
@@ -653,11 +633,6 @@ function ScoreRow({
                 {r.lds} lds
               </span>
             </>
-          )}
-          {bonuses > 0 && (
-            <span className="text-[var(--kombat-gold)]" title={`${bonuses} × $1,500 bonus`}>
-              🪙×{bonuses}
-            </span>
           )}
           {/* The S/A/B sit GRADE is retired from canvasser UI (Phase 4 §1);
               the honest % stays in the sub-line below. */}

@@ -11,12 +11,7 @@
 
 import { useState } from "react";
 import { Pencil } from "lucide-react";
-import {
-  SIT_BONUS_THRESHOLD,
-  VOLUME_BONUS_STEP,
-  type LootCoin,
-  type LootKind,
-} from "@/lib/canvasserPay";
+import type { LootCoin, LootKind } from "@/lib/canvasserPay";
 import { laMonthStartISO, laTodayISO, remainingWorkdaysInMonth } from "@/lib/dates";
 import { ArcadePanel, ArcadeSkeleton, NeonBar, TeamBadge } from "@/components/arcade";
 import { useWallet } from "@/hooks/useCanvasserArcade";
@@ -69,8 +64,6 @@ export function PaycheckCard({
   const goalPct = goalTarget > 0 ? Math.min(1, headline / goalTarget) : 0;
   const toGo = Math.max(0, goalTarget - headline);
 
-  const monthly = earnings.monthPaycheck;
-
   if (wallet.loading) {
     return (
       <ArcadePanel title="Paycheck">
@@ -82,8 +75,9 @@ export function PaycheckCard({
   const wk = earnings.weekPaycheck;
 
   // Per-line derivation — only the week row exposes the fields (hours × rate,
-  // % of sold volume, sits past 3…), so expansion is week-only; month lines
-  // show their amount without a possibly-mismatched week derivation under it.
+  // % of sold volume…), so expansion is week-only; month lines show their
+  // amount without a possibly-mismatched week derivation under it. The bonus
+  // kinds render only on legacy (pre-cutover) weeks that actually paid them.
   const derive = (kind: LootKind): string => {
     if (kind === "base") {
       const base = `${Math.round(wk?.hours ?? 0)}h clocked × ${money(wk?.hourly_rate ?? 0)}/hr`;
@@ -94,16 +88,9 @@ export function PaycheckCard({
       const rate = Math.round((wk?.commission_rate ?? 0) * 100);
       return `${rate}% of ${money(wk?.sale_price_total ?? 0)} in sold volume`;
     }
-    if (kind === "sitBonus") {
-      const past = Math.max(0, (wk?.sits ?? 0) - SIT_BONUS_THRESHOLD);
-      return past > 0
-        ? `${past} sit${past === 1 ? "" : "s"} past ${SIT_BONUS_THRESHOLD} × bonus rate`
-        : `No bonus until sit #${SIT_BONUS_THRESHOLD + 1} this week`;
-    }
-    if (kind === "monster") {
-      return `${wk?.points ?? 0} pts — $500 unlocks at 10`;
-    }
-    return "$1,500 per $100K of monthly sold volume";
+    if (kind === "sitBonus") return "Legacy sit bonus (pre–Dec 8 plan)";
+    if (kind === "monster") return "Legacy monster bonus (pre–Dec 8 plan)";
+    return "Legacy $100K volume bonus (pre–Dec 2026 plan)";
   };
 
   return (
@@ -171,19 +158,6 @@ export function PaycheckCard({
                 <span className="text-victory">Goal hit — gravy from here 🏆</span>
               )}
             </div>
-          </div>
-        )}
-
-        {/* Month volume-bonus progress toward the next $100K chest */}
-        {scope === "month" && monthly && Number(monthly.sale_price_total) > 0 && (
-          <div className="text-[10px] font-display uppercase tracking-widest text-muted-foreground">
-            $100K volume bonus ·{" "}
-            <span className={Number(monthly.volume_bonus) > 0 ? "text-victory" : ""}>
-              {money(Number(monthly.volume_bonus))}
-            </span>
-            {" (paid next month) · "}
-            {money(VOLUME_BONUS_STEP - (Number(monthly.sale_price_total) % VOLUME_BONUS_STEP))} to
-            next $1,500
           </div>
         )}
 

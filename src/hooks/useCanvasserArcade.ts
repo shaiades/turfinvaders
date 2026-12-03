@@ -1,9 +1,9 @@
-// The data contract for the Canvasser Arcade — leaderboard ladder + Van Wars,
-// the $100K boss meter, and the paycheck wallet — all built on the SAME server
-// aggregates the Fleet Dispatch board uses (getDispatchProduction) and the real
-// pay engine (useMyEarnings → calc_weekly/monthly_paycheck). Nothing here
-// invents a number; it only ranks, nets and shapes trusted totals so the UI
-// stays dumb. Every dollar matches a paycheck.
+// The data contract for the Canvasser Arcade — leaderboard ladder + Van Wars
+// and the paycheck wallet — all built on the SAME server aggregates the Fleet
+// Dispatch board uses (getDispatchProduction) and the real pay engine
+// (useMyEarnings → calc_weekly/monthly_paycheck). Nothing here invents a
+// number; it only ranks, nets and shapes trusted totals so the UI stays dumb.
+// Every dollar matches a paycheck.
 
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -15,23 +15,13 @@ import {
   laMonthStartISO,
   laTodayISO,
   laWeekStartISO,
-  remainingWorkdaysInMonth,
 } from "@/lib/dates";
 import { useAuth } from "@/hooks/useAuth";
 import { dayLadderCompare, rangeLadderCompare } from "@/lib/arcade-rank";
 import { isNonPersonName } from "@/lib/lead-sources";
 import { isDeskCrew } from "@/lib/vanwars";
 import { useMyEarnings } from "@/hooks/useMyEarnings";
-import {
-  bossState,
-  lootLines,
-  lootTotal,
-  paceProjection,
-  sitRate,
-  type BossState,
-  type LootLine,
-  type SitRate,
-} from "@/lib/canvasserPay";
+import { lootLines, lootTotal, sitRate, type LootLine, type SitRate } from "@/lib/canvasserPay";
 
 export type RangeKey = "day" | "week" | "month";
 
@@ -281,32 +271,14 @@ export function useArcadeLadder(range: RangeKey): ArcadeLadder {
   return { rows, vans, self, loading: prodQ.isLoading || rosterQ.isLoading };
 }
 
-export type BossMeter = {
-  boss: BossState;
-  /** Month-to-date credited volume powering the boss (engine truth). */
-  monthVolume: number;
-  /** Projected end-of-month at the current pace. */
-  pace: { projectedVolume: number; projectedBonuses: number };
-  loading: boolean;
-};
-
-/**
- * The $100K boss meter for one canvasser, from the pay engine's monthly
- * sale_price_total — the exact figure calc_monthly_paycheck pays the $1,500
- * volume bonus on (cancellations already excluded). Pace is a straight-line
- * projection over the month's Mon–Sat workdays.
- */
-export function useBossMeter(userId: string): BossMeter {
+/** Month-to-date credited sale volume for one canvasser — the pay engine's
+ *  monthly sale_price_total (cancellations already excluded). The $100K boss
+ *  retired with the role-cards plan (2026-12-08); volume is now a scoreboard
+ *  stat, not a bonus meter. */
+export function useMonthVolume(userId: string): { monthVolume: number; loading: boolean } {
   const earnings = useMyEarnings(userId);
-  const monthVolume = Number(earnings.monthPaycheck?.sale_price_total ?? 0);
-  const today = laTodayISO();
-  const total = remainingWorkdaysInMonth(laMonthStartISO());
-  const remaining = remainingWorkdaysInMonth(today);
-  const elapsed = Math.max(1, total - remaining + 1);
   return {
-    boss: bossState(monthVolume),
-    monthVolume,
-    pace: paceProjection(monthVolume, elapsed, total),
+    monthVolume: Number(earnings.monthPaycheck?.sale_price_total ?? 0),
     loading: earnings.isLoading,
   };
 }
@@ -322,8 +294,9 @@ export type Wallet = {
 
 /**
  * The paycheck wallet: real loot lines from the pay engine. `scope` picks which
- * paycheck row feeds the breakdown — the week's clocked+commission+bonus row,
- * or the month (week totals folded + the $1,500 volume bonus chest).
+ * paycheck row feeds the breakdown — the week's clocked+commission row, or the
+ * month (week totals folded; a $100K chest appears only while a legacy month
+ * — November 2026 or earlier — still pays one).
  */
 export function useWallet(userId: string, scope: "week" | "month"): Wallet {
   const earnings = useMyEarnings(userId);
@@ -341,19 +314,19 @@ export function useWallet(userId: string, scope: "week" | "month"): Wallet {
         monster_bonus: wk?.monster_bonus,
       });
     }
-    // Month: the engine returns one folded weekly_pay_total + the volume bonus.
-    // Show the volume-bonus chest explicitly and fold everything else earned
-    // this month into the base line so the wallet total equals total_pay.
+    // Month: the engine returns one folded weekly_pay_total (+ a volume bonus
+    // only on legacy months). Fold everything earned this month into the base
+    // line so the wallet total equals total_pay; show the legacy chest only
+    // when it actually paid.
     const nonVolume = Number(mo?.weekly_pay_total ?? 0);
-    return [
+    const volume = Number(mo?.volume_bonus ?? 0) + Number(mo?.volume_bonus_ot_true_up ?? 0);
+    const monthLines: LootLine[] = [
       { kind: "base", label: "Pay this month", coin: "silver", amount: nonVolume },
-      {
-        kind: "volumeBonus",
-        label: "$100K bonus",
-        coin: "chest",
-        amount: Number(mo?.volume_bonus ?? 0) + Number(mo?.volume_bonus_ot_true_up ?? 0),
-      },
     ];
+    if (volume > 0) {
+      monthLines.push({ kind: "volumeBonus", label: "$100K bonus", coin: "chest", amount: volume });
+    }
+    return monthLines;
   }, [scope, wk, mo]);
 
   return {

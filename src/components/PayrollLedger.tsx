@@ -6,7 +6,6 @@ import { CalendarIcon, Download, Lock, FileCheck2, AlertTriangle } from "lucide-
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchWeeklyPaychecksChunked, fetchMonthlyPaychecksChunked } from "@/lib/paychecks";
-import { sitBonusPerForRank } from "@/lib/pay";
 import {
   ArcadePanel,
   TeamBadge,
@@ -31,7 +30,6 @@ import {
 } from "@/components/ui/dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useAuth } from "@/hooks/useAuth";
-import { RankPill } from "@/components/RankPill";
 import { RepBonusPanel } from "@/components/RepBonusPanel";
 import { useOfficeFilter } from "@/components/OfficeFilterContext";
 import { cn } from "@/lib/utils";
@@ -74,39 +72,13 @@ function emptyAgg(): Agg {
   return { bo: 0, ol: 0, rs: 0, pm: 0, sales: 0, total: 0, sits: 0, points: 0, sale_amount: 0 };
 }
 
-/** Pay Lock states → badge copy. Anything that is neither "active" nor
- *  "reverted" reads as the softer warning (matches the original ternary). */
-const PAY_LOCK_META = {
-  reverted: {
-    label: "Lock reverted",
-    className: "text-destructive",
-    title:
-      "Starting Pay Lock reverted — paid on weekly point tiers until 3 consecutive 7+ sit weeks",
-  },
-  warning: {
-    label: "Lock warning",
-    className: "text-warning",
-    title: "Pay Lock warning — 4-week sit average below 5",
-  },
-} as const;
-
-/** Shared by the mobile card and the desktop Rank cell — renders null while
- *  the lock is active so off-state rows carry no extra DOM. */
-function PayLockBadge({ status, className }: { status: string; className?: string }) {
-  if (status === "active") return null;
-  const meta = status === "reverted" ? PAY_LOCK_META.reverted : PAY_LOCK_META.warning;
-  return (
-    <div
-      className={cn("text-[9px] font-display uppercase tracking-widest", meta.className, className)}
-      title={meta.title}
-    >
-      {meta.label}
-    </div>
-  );
-}
-
-/** Hourly tier → accent (35 = top tier, 30 = mid, everything else muted). */
-const RATE_TIER_TEXT: Record<number, string> = { 35: "text-victory", 30: "text-neon" };
+/** Hourly tier → accent (35 = top, 28 = mid; 30 = the legacy mid tier so
+ *  pre–Dec 2026 weeks still color; everything else muted). */
+const RATE_TIER_TEXT: Record<number, string> = {
+  35: "text-victory",
+  30: "text-neon",
+  28: "text-neon",
+};
 const rateTierClass = (rate: number) => RATE_TIER_TEXT[rate] ?? "text-muted-foreground";
 
 /** The colored "X BO, X OL, X RS, X Sit, X Sale" line — mobile and desktop
@@ -367,7 +339,7 @@ export function PayrollLedger() {
           ),
         supabase
           .from("profiles")
-          .select("id, display_name, team_id, current_rank, office_location, pay_lock_status"),
+          .select("id, display_name, team_id, current_rank, office_location"),
         supabase.from("teams").select("id, name, color"),
         supabase
           .from("time_entries")
@@ -440,12 +412,12 @@ export function PayrollLedger() {
         a.sale_amount = Number(pc?.sale_price_total ?? 0);
         const profile = profileById.get(cid);
         const team = profile?.team_id ? teamById.get(profile.team_id) : null;
+        // Rank is legacy context (ladder retired 2026-12-08): kept on the row
+        // only because frozen runs and the CSV export carry the column.
         const rank =
           pc?.rank ??
           (profile as { current_rank?: string | null } | undefined)?.current_rank ??
           "Jr. Silver";
-        const payLock =
-          (profile as { pay_lock_status?: string | null } | undefined)?.pay_lock_status ?? "active";
         const clocked = hoursByCanv.get(cid) ?? 0;
         const hoursSource: "clocked" | "none" = clocked > 0 ? "clocked" : "none";
         const sitBonus = Number(pc?.sit_bonus ?? 0);
@@ -464,7 +436,6 @@ export function PayrollLedger() {
           otHours: Number(pc?.ot_hours ?? 0),
           dtHours: Number(pc?.dt_hours ?? 0),
           hoursSource,
-          payLock,
           rate: Number(pc?.hourly_rate ?? 0),
           commRate: Number(pc?.commission_rate ?? 0),
           base: Number(pc?.base_pay ?? 0),
@@ -479,7 +450,6 @@ export function PayrollLedger() {
           exceptions: (pc?.exceptions ?? null) as Record<string, unknown> | null,
           commission: Number(pc?.commission ?? 0),
           sitBonus,
-          sitBonusPer: sitBonusPerForRank(rank),
           monster,
           bonuses: sitBonus + monster,
           totalPay: Number(pc?.total_pay ?? 0),
@@ -992,7 +962,6 @@ export function PayrollLedger() {
                     }
                   />
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <RankPill rank={r.rank} />
                     {r.team && <TeamBadge name={r.team.name} color={r.team.color} />}
                     {isAdminRole(role) && (
                       <Link
@@ -1004,7 +973,6 @@ export function PayrollLedger() {
                       </Link>
                     )}
                   </div>
-                  <PayLockBadge status={r.payLock} />
                   <MobileStatGrid cols={3}>
                     <MobileStat label="Leads" value={r.total} className="text-victory" />
                     <MobileStat label="Sits" value={r.sits} />
@@ -1069,7 +1037,6 @@ export function PayrollLedger() {
                 <thead>
                   <tr className="text-[10px] font-display uppercase tracking-widest text-muted-foreground border-b border-border">
                     <th className="text-left py-2 pr-3">Agent</th>
-                    <th className="text-left py-2 pr-3">Rank</th>
                     <th className="text-left py-2 pr-3">Van</th>
                     <th className="text-right py-2 pr-3">Leads</th>
                     <th className="text-left py-2 pr-3">Breakdown</th>
@@ -1104,10 +1071,6 @@ export function PayrollLedger() {
                           </Link>
                         )}
                         <ExceptionChips ex={r.exceptions} />
-                      </td>
-                      <td className="py-2.5 pr-3">
-                        <RankPill rank={r.rank} />
-                        <PayLockBadge status={r.payLock} className="mt-1" />
                       </td>
                       <td className="py-2.5 pr-3">
                         {r.team ? (
@@ -1181,7 +1144,7 @@ export function PayrollLedger() {
                 <tfoot>
                   <tr className="border-t border-neon/40">
                     <td
-                      colSpan={13}
+                      colSpan={12}
                       className="py-3 text-right text-[10px] font-display uppercase tracking-widest text-muted-foreground"
                     >
                       Grand Total
@@ -1205,12 +1168,18 @@ export function PayrollLedger() {
 }
 
 /** "$1,500 Bonus — Every 100k In Sales for Month", per canvasser, from the
- *  calc_monthly_paycheck engine. Shows the month containing the selected week. */
+ *  calc_monthly_paycheck engine. Shows the month containing the selected week.
+ *  RETIRED with the role-cards plan: November 2026 is the last month that
+ *  earns it (payable December), so the panel renders only for months before
+ *  the cutover and disappears from December's ledger onward. */
+const VOLUME_BONUS_LAST_MONTH = "2026-11-01";
 function MonthlyVolumeBonusPanel({ monthStart }: { monthStart: string }) {
   const { matches } = useOfficeFilter();
+  const retired = monthStart > VOLUME_BONUS_LAST_MONTH;
 
   const { data, isLoading, isError } = useQuery({
     queryKey: ["monthly-volume-bonus", monthStart],
+    enabled: !retired,
     queryFn: async () => {
       // LA-midnight boundaries; exclusive upper bound (start of next month in
       // LA) so timestamps in the final second of the month are not missed.
@@ -1259,6 +1228,9 @@ function MonthlyVolumeBonusPanel({ monthStart }: { monthStart: string }) {
   const monthLabel = format(new Date(`${monthStart}T00:00:00`), "MMMM yyyy");
   const [mYear, mMonth] = monthStart.split("-").map(Number);
   const payableLabel = format(new Date(mYear, mMonth, 1), "MMMM yyyy");
+
+  // After all hooks: the bonus ended with November 2026 — nothing to show.
+  if (retired) return null;
 
   return (
     <ArcadePanel
