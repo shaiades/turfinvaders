@@ -13,11 +13,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { ArcadePanel, NeonButton } from "@/components/arcade";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  DEFAULT_ARCADE_RULES,
-  mergeArcadeRules,
-  type ArcadeRules,
-} from "@/lib/canvasser-arcade";
+import { DEFAULT_ARCADE_RULES, mergeArcadeRules, type ArcadeRules } from "@/lib/canvasser-arcade";
 
 export function ArcadeRulesAdmin() {
   const qc = useQueryClient();
@@ -83,7 +79,10 @@ export function ArcadeRulesAdmin() {
         </NeonButton>
       }
     >
-      <RulesForm rules={rules} onChanged={() => qc.invalidateQueries({ queryKey: ["arcade_rules"] })} />
+      <RulesForm
+        rules={rules}
+        onChanged={() => qc.invalidateQueries({ queryKey: ["arcade_rules"] })}
+      />
     </ArcadePanel>
   );
 }
@@ -201,11 +200,15 @@ function RulesForm({ rules, onChanged }: { rules: ArcadeRules; onChanged: () => 
           ))}
         </div>
         <p className="mt-2 text-xs text-muted-foreground">
-          Belts re-weight ledger history live — safe to tune mid-contest. Belts are status
-          only; there is no finale cash (the $100K Boss retired with the role-cards plan 12/7).
+          Belts re-weight ledger history live — safe to tune mid-contest. Belts are status only;
+          there is no finale cash (the $100K Boss retired with the role-cards plan 12/7).
         </p>
       </section>
-      <NeonButton tone="turf-cyan" disabled={!dirty || save.isPending} onClick={() => save.mutate()}>
+      <NeonButton
+        tone="turf-cyan"
+        disabled={!dirty || save.isPending}
+        onClick={() => save.mutate()}
+      >
         {save.isPending ? "Saving…" : "Save arcade rules"}
       </NeonButton>
     </div>
