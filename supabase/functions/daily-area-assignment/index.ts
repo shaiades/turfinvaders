@@ -65,6 +65,29 @@ const MAX_PIN_ROWS = 30000; // safety cap on the rest-window pin fetch
 const SECTOR_FREE_KM = 8; // this close to the anchor costs nothing
 const SECTOR_FLOOR = 0.35; // a ZIP across the county keeps at most 35% of its score
 const SECTOR_FADE_KM = 35; // score fades from 1 → floor across these km past the free zone
+// Mentor morning text (owner ask 2026-12-07): "text each mentor their area
+// every day with an exact list of each rep and what address to drop them off
+// at, in exact order. Tell them approx how many doors are in a given area —
+// 75–150 doors depending how far from the office (closer = bigger area)."
+const DOORS_NEAR = 150; // per-canvasser door target at/inside DOOR_NEAR_KM
+const DOORS_FAR = 75; // per-canvasser door target at/beyond DOOR_FAR_KM
+const DOOR_NEAR_KM = 16; // ~10 miles from the office
+const DOOR_FAR_KM = 48; // ~30 miles
+const MAX_TURFS_PER_MEMBER = 4; // small turfs stack toward the door target, capped
+const OSM_BUDGET_PER_RUN = 20; // Overpass building counts per run; cached on the turf forever
+const M2_PER_DOOR = 1300; // area fallback: SoCal suburbia, streets included
+
+// Geocoded from the owner-provided office addresses (2026-12-07).
+const OFFICES: Record<string, { pt: LatLng; label: string }> = {
+  "San Diego": {
+    pt: { lat: 33.12924, lng: -117.32739 },
+    label: "5375 Avenida Encinas, Carlsbad",
+  },
+  "Orange County": {
+    pt: { lat: 33.63403, lng: -117.73345 },
+    label: "9631 Irvine Center Dr, Irvine",
+  },
+};
 
 // ── Time helpers (everything business-facing runs on LA time) ────────────────
 const LA = "America/Los_Angeles";
@@ -173,6 +196,127 @@ function sectorFactor(distKm: number): number {
   if (distKm <= SECTOR_FREE_KM) return 1;
   const fade = Math.min((distKm - SECTOR_FREE_KM) / SECTOR_FADE_KM, 1);
   return 1 - fade * (1 - SECTOR_FLOOR);
+}
+
+/** Per-canvasser door target: 150 close to the office, fading linearly to 75
+ *  at DOOR_FAR_KM — the farther the van drives, the less knocking time left. */
+function doorTarget(officeKm: number): number {
+  if (officeKm <= DOOR_NEAR_KM) return DOORS_NEAR;
+  if (officeKm >= DOOR_FAR_KM) return DOORS_FAR;
+  const f = (officeKm - DOOR_NEAR_KM) / (DOOR_FAR_KM - DOOR_NEAR_KM);
+  return Math.round(DOORS_NEAR - f * (DOORS_NEAR - DOORS_FAR));
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** Shoelace area on an equirectangular projection around the centroid —
+ *  plenty accurate for turf-sized polygons. */
+function polygonAreaM2(poly: LatLng[]): number {
+  const c = centroid(poly);
+  const mLat = 111320;
+  const mLng = 111320 * Math.cos((c.lat * Math.PI) / 180);
+  let area = 0;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const xi = (poly[i].lng - c.lng) * mLng;
+    const yi = (poly[i].lat - c.lat) * mLat;
+    const xj = (poly[j].lng - c.lng) * mLng;
+    const yj = (poly[j].lat - c.lat) * mLat;
+    area += xj * yi - xi * yj;
+  }
+  return Math.abs(area / 2);
+}
+
+/** Residential building count inside the turf from OpenStreetMap (Overpass).
+ *  null on any failure — callers fall back to the area estimate. */
+async function osmDoorCount(poly: LatLng[]): Promise<number | null> {
+  try {
+    await sleep(300); // Overpass politeness between queries
+    const polyStr = poly.map((p) => `${p.lat.toFixed(6)} ${p.lng.toFixed(6)}`).join(" ");
+    const homes =
+      "house|detached|semidetached_house|residential|apartments|terrace|bungalow|static_caravan|yes";
+    const q =
+      `[out:json][timeout:10];(` +
+      `way["building"~"^(${homes})$"](poly:"${polyStr}");` +
+      `relation["building"~"^(${homes})$"](poly:"${polyStr}");` +
+      `);out count;`;
+    const res = await fetch("https://overpass-api.de/api/interpreter", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: "data=" + encodeURIComponent(q),
+      signal: AbortSignal.timeout(12_000),
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as {
+      elements?: Array<{ type?: string; tags?: Record<string, string> }>;
+    };
+    const el = (data.elements ?? []).find((e) => e.type === "count");
+    const n = Number(el?.tags?.total ?? NaN);
+    return Number.isFinite(n) && n > 0 ? n : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Nearest street address for a drop-off point (Nominatim reverse geocode,
+ *  1 req/s politeness). null → the text falls back to the maps link alone. */
+async function reverseGeocode(p: LatLng): Promise<string | null> {
+  try {
+    await sleep(1100);
+    const res = await fetch(
+      `https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=17&lat=${p.lat}&lon=${p.lng}`,
+      {
+        headers: { "User-Agent": "turf-dispatch/1.0" },
+        signal: AbortSignal.timeout(8_000),
+      },
+    );
+    if (!res.ok) return null;
+    const d = (await res.json()) as { address?: Record<string, string> };
+    const a = d.address ?? {};
+    const road = a.road ?? a.pedestrian ?? a.residential ?? null;
+    if (!road) return null;
+    const city = a.city ?? a.town ?? a.village ?? a.suburb ?? null;
+    const num = a.house_number ?? null;
+    return [num ? `${num} ${road}` : road, city].filter(Boolean).join(", ");
+  } catch {
+    return null;
+  }
+}
+
+/** 13 → "1p" — compact best-knock-window chips for the SMS. */
+function hourLabelSms(h: number): string {
+  const ap = h >= 12 ? "p" : "a";
+  const base = h % 12 === 0 ? 12 : h % 12;
+  return `${base}${ap}`;
+}
+
+/** One SMS via Twilio. Secrets: TWILIO_ACCOUNT_SID / TWILIO_AUTH_TOKEN /
+ *  TWILIO_FROM (the sending number, E.164). */
+async function sendSms(to: string, body: string): Promise<{ ok: boolean; error?: string }> {
+  const sid = Deno.env.get("TWILIO_ACCOUNT_SID");
+  const token = Deno.env.get("TWILIO_AUTH_TOKEN");
+  const from = Deno.env.get("TWILIO_FROM");
+  if (!sid || !token || !from) return { ok: false, error: "TWILIO secrets not set" };
+  try {
+    const res = await fetch(
+      `https://api.twilio.com/2010-04-01/Accounts/${sid}/Messages.json`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: "Basic " + btoa(`${sid}:${token}`),
+          "Content-Type": "application/x-www-form-urlencoded",
+        },
+        body: new URLSearchParams({ To: to, From: from, Body: body }),
+        signal: AbortSignal.timeout(15_000),
+      },
+    );
+    if (!res.ok) {
+      const t = await res.text();
+      return { ok: false, error: `twilio ${res.status}: ${t.slice(0, 200)}` };
+    }
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+  }
 }
 
 type BBox = { s: number; n: number; w: number; e: number };
@@ -316,6 +460,8 @@ type TurfRow = {
   zip: string | null;
   assigned_at: string | null;
   polygon_coordinates: LatLng[];
+  doors_est: number | null;
+  doors_src: string | null;
 };
 type Candidate = TurfRow & { center: LatLng; restPins: number };
 
@@ -371,27 +517,6 @@ async function fetchHistoryRings(): Promise<HistoryRing[]> {
   return rows.filter((r) => (r.polygon_coordinates ?? []).length >= 3);
 }
 
-/** Nearest-neighbor chain from a seed: keeps a van's turfs walkably close and
- *  deals consecutive chunks to each canvasser — neighbors knock neighbors. */
-function clusterChain(cands: Candidate[], seed: Candidate, count: number): Candidate[] {
-  const picked = [seed];
-  const rest = cands.filter((c) => c.id !== seed.id);
-  while (picked.length < count && rest.length > 0) {
-    const tail = picked[picked.length - 1];
-    let bestIdx = 0;
-    let bestD = Infinity;
-    for (let i = 0; i < rest.length; i++) {
-      const d = haversineM(tail.center, rest[i].center);
-      if (d < bestD) {
-        bestD = d;
-        bestIdx = i;
-      }
-    }
-    picked.push(rest.splice(bestIdx, 1)[0]);
-  }
-  return picked;
-}
-
 async function runAssign(opts: {
   force: boolean;
   dryRun: boolean;
@@ -403,13 +528,13 @@ async function runAssign(opts: {
   const { data: settings } = await admin
     .from("system_settings")
     .select(
-      "daily_assignment_enabled, daily_assignment_rest_days, daily_assignment_turfs_per_canvasser, daily_assignment_excluded_teams",
+      "daily_assignment_enabled, daily_assignment_rest_days, daily_assignment_excluded_teams, mentor_text_enabled",
     )
     .limit(1)
     .maybeSingle();
   const enabled = settings?.daily_assignment_enabled === true;
   const restDays = Number(settings?.daily_assignment_rest_days ?? 14);
-  const turfsPer = Math.max(1, Number(settings?.daily_assignment_turfs_per_canvasser ?? 1));
+  const mentorTextEnabled = settings?.mentor_text_enabled === true;
   const excludedTeams = new Set<string>(
     (settings?.daily_assignment_excluded_teams as string[] | null) ?? ["Confirmation"],
   );
@@ -441,7 +566,15 @@ async function runAssign(opts: {
     .from("profiles")
     .select("id, display_name, team_id, is_placeholder")
     .in("id", fieldIds.length > 0 ? fieldIds : ["00000000-0000-0000-0000-000000000000"]);
-  const { data: teams } = await admin.from("teams").select("id, name, office_location");
+  const { data: teams } = await admin
+    .from("teams")
+    .select("id, name, office_location, captain_id");
+  // Mentor cells (manager-only table, seeded from the Monday Current
+  // Employees board). No row → the van is dealt turf but gets no text.
+  const { data: mcRows } = await admin.from("mentor_contacts").select("user_id, phone");
+  const mentorPhone = new Map<string, string>(
+    (mcRows ?? []).map((r) => [String(r.user_id), String(r.phone)]),
+  );
 
   // Full-day day-offs today: standing (respawn_recurring) + this week's
   // approved one-time requests. A half-day off still gets ground.
@@ -467,6 +600,7 @@ async function runAssign(opts: {
     id: string;
     name: string;
     office: string;
+    captainId: string | null;
     members: Array<{ id: string; name: string }>;
   };
   const vans: Van[] = [];
@@ -485,6 +619,7 @@ async function runAssign(opts: {
       id: String(t.id),
       name: String(t.name),
       office: String(t.office_location ?? "San Diego"),
+      captainId: t.captain_id ? String(t.captain_id) : null,
       members,
     });
   }
@@ -529,7 +664,9 @@ async function runAssign(opts: {
   for (let from = 0; from < 20000; from += 1000) {
     const { data, error } = await admin
       .from("turfs")
-      .select("id, name, zip, assigned_at, assigned_user_id, polygon_coordinates")
+      .select(
+        "id, name, zip, assigned_at, assigned_user_id, polygon_coordinates, doors_est, doors_src",
+      )
       .range(from, from + 999);
     if (error) throw error;
     for (const t of (data ?? []) as Array<TurfRow & { assigned_user_id: string | null }>) {
@@ -575,6 +712,9 @@ async function runAssign(opts: {
     assigned_user_name: string;
     score: number;
     reasons: Record<string, unknown>;
+    doors: number;
+    doorsSrc: string;
+    doorsFresh: boolean; // computed this run → persist to turfs.doors_est
     // pending write:
     write: { kind: "update"; turfId: string } | {
       kind: "insert";
@@ -585,6 +725,8 @@ async function runAssign(opts: {
   const plan: PlanItem[] = [];
   const vanPlans: Array<Record<string, unknown>> = [];
   const shortfallZips: Array<{ zip: string; missing: number }> = [];
+  const vanTexts: Array<{ van: string; phone: string | null; body: string | null }> = [];
+  let osmBudget = OSM_BUDGET_PER_RUN;
   // First van dealt per office anchors the day's sector (north/east/south…);
   // later vans' ZIPs are score-scaled by distance from it.
   const sectorAnchor = new Map<string, LatLng>();
@@ -600,7 +742,9 @@ async function runAssign(opts: {
         return { zs: s, eff: s.score * sectorFactor(distKm), distKm };
       })
       .sort((a, b) => b.eff - a.eff);
-    const needed = van.members.length * turfsPer;
+    // Rough inventory goal while scanning ZIPs: ~2 turfs per member covers
+    // most door targets; the chain below sizes the real cut by doors.
+    const needed = van.members.length * 2;
     let dealt = false;
 
     for (const { zs, distKm } of ranked.slice(0, ZIP_SCAN_LIMIT)) {
@@ -654,6 +798,8 @@ async function runAssign(opts: {
           zip: zs.zip,
           assigned_at: null,
           polygon_coordinates: rc.ring.polygon_coordinates,
+          doors_est: null,
+          doors_src: null,
           center: rc.center,
           restPins: rc.restPins,
         })),
@@ -666,19 +812,97 @@ async function runAssign(opts: {
         return at - bt;
       });
 
-      const take = Math.min(needed, merged.length);
-      const cluster = clusterChain(merged, merged[0], take);
-      if (merged.length < needed) {
-        shortfallZips.push({ zip: zs.zip, missing: needed - merged.length });
+      // ── Size the cut by doors, not turf count (owner ask 2026-12-07) ──────
+      // Per-canvasser door target scales with drive distance from the office;
+      // the route chain starts at the turf nearest the office and grows until
+      // the van's door budget is met. Door counts come from the per-turf
+      // cache, Overpass (within budget), or the area fallback.
+      const office = OFFICES[van.office] ?? OFFICES["San Diego"];
+      const officeKm = haversineM(office.pt, boundaryCenter(boundary)) / 1000;
+      const perTarget = doorTarget(officeKm);
+
+      type ChainTurf = Candidate & { doors: number; doorsSrc: string; doorsFresh: boolean };
+      const chain: ChainTurf[] = [];
+      const pool = [...merged];
+      const maxTurfs = van.members.length * MAX_TURFS_PER_MEMBER;
+      let doorsTotal = 0;
+      let walk = office.pt;
+      while (
+        pool.length > 0 &&
+        chain.length < maxTurfs &&
+        doorsTotal < perTarget * van.members.length
+      ) {
+        let bestIdx = 0;
+        let bestD = Infinity;
+        for (let i = 0; i < pool.length; i++) {
+          const d = haversineM(walk, pool[i].center);
+          if (d < bestD) {
+            bestD = d;
+            bestIdx = i;
+          }
+        }
+        const t = pool.splice(bestIdx, 1)[0];
+        let doors: number | null = t.doors_est;
+        let src = t.doors_src ?? "cache";
+        let fresh = false;
+        if (doors === null) {
+          fresh = true;
+          if (osmBudget > 0) {
+            osmBudget--;
+            doors = await osmDoorCount(t.polygon_coordinates);
+            src = "osm";
+          }
+          if (doors === null) {
+            doors = Math.max(10, Math.round(polygonAreaM2(t.polygon_coordinates) / M2_PER_DOOR));
+            src = "area";
+          }
+        }
+        chain.push({ ...t, doors, doorsSrc: src, doorsFresh: fresh });
+        doorsTotal += doors;
+        walk = t.center;
+      }
+      if (merged.length < van.members.length) {
+        shortfallZips.push({ zip: zs.zip, missing: van.members.length - merged.length });
       }
 
-      // Deal consecutive chain chunks per canvasser — neighbors stay neighbors.
-      let idx = 0;
+      // Mentor rides last (owner ask): every rep is on the ground before the
+      // mentor parks at the final area and knocks too.
+      const order = [...van.members].sort(
+        (a, b) => Number(a.id === van.captainId) - Number(b.id === van.captainId),
+      );
+
+      // Deal consecutive chain chunks until each canvasser hits the door
+      // target — neighbors stay neighbors, and chunk order IS the drop-off
+      // route from the office.
+      let ci = 0;
       let ringSeq = 1;
       const memberLines: Array<Record<string, unknown>> = [];
-      for (const member of van.members) {
-        const mine = cluster.slice(idx, idx + turfsPer);
-        idx += turfsPer;
+      const stops: Array<{
+        name: string;
+        isMentor: boolean;
+        doors: number;
+        turfs: number;
+        drop: LatLng;
+        label: string;
+      }> = [];
+      let prevStop = office.pt;
+      for (let m = 0; m < order.length; m++) {
+        const member = order[m];
+        const membersAfter = order.length - m - 1;
+        const mine: ChainTurf[] = [];
+        let doorsMine = 0;
+        while (ci < chain.length) {
+          const left = chain.length - ci;
+          if (
+            mine.length > 0 &&
+            (doorsMine >= perTarget || mine.length >= MAX_TURFS_PER_MEMBER || left <= membersAfter)
+          ) {
+            break;
+          }
+          const t = chain[ci++];
+          mine.push(t);
+          doorsMine += t.doors;
+        }
         for (const turf of mine) {
           const isRing = turf.id.startsWith("ring:");
           const turfName = isRing ? `${zs.zip} · auto ${ringSeq++}` : turf.name;
@@ -694,16 +918,44 @@ async function runAssign(opts: {
             reasons: {
               ...zs.reasons,
               rest_pins_in_turf: turf.restPins,
+              doors_est: turf.doors,
+              doors_src: turf.doorsSrc,
               promoted_from_history: isRing ? turf.id.slice(5) : undefined,
               sector_distance_km: distKm === null ? undefined : Math.round(distKm * 10) / 10,
             },
+            doors: turf.doors,
+            doorsSrc: turf.doorsSrc,
+            doorsFresh: turf.doorsFresh || isRing,
             write: isRing
               ? { kind: "insert", ringId: turf.id.slice(5), polygon: turf.polygon_coordinates }
               : { kind: "update", turfId: turf.id },
           });
         }
+        if (mine.length > 0) {
+          // Drop-off = the corner of this member's first area nearest the
+          // previous stop, so the van never overshoots anyone's ground.
+          let drop = mine[0].center;
+          let bestD = Infinity;
+          for (const v of mine[0].polygon_coordinates) {
+            const d = haversineM(prevStop, v);
+            if (d < bestD) {
+              bestD = d;
+              drop = v;
+            }
+          }
+          prevStop = drop;
+          stops.push({
+            name: member.name,
+            isMentor: member.id === van.captainId,
+            doors: doorsMine,
+            turfs: mine.length,
+            drop,
+            label: mine[0].id.startsWith("ring:") ? `${zs.zip} area` : mine[0].name,
+          });
+        }
         memberLines.push({
           canvasser: member.name,
+          doors: doorsMine,
           turfs: mine.map((t) =>
             t.id.startsWith("ring:") ? `${zs.zip} · auto` : t.name,
           ),
@@ -719,6 +971,33 @@ async function runAssign(opts: {
       if (!sectorAnchor.has(van.office)) {
         sectorAnchor.set(van.office, boundaryCenter(boundary));
       }
+
+      // ── Compose the mentor text (sent after the writes land) ──────────────
+      const phone = van.captainId ? (mentorPhone.get(van.captainId) ?? null) : null;
+      let textBody: string | null = null;
+      if (phone && (mentorTextEnabled || opts.dryRun)) {
+        const mmdd = `${today.slice(5, 7)}/${today.slice(8, 10)}`;
+        const peaks = (zs.perf.peak_hours ?? []).slice(0, 2).map(hourLabelSms).join(" & ");
+        const lines: string[] = [
+          `Turf Invaders ${mmdd} — Van ${van.name}`,
+          `ZIP ${zs.zip}${zs.perf.top_city ? ` (${zs.perf.top_city})` : ""} · ~${doorsTotal} doors` +
+            (peaks ? ` · best knock ${peaks}` : ""),
+          `Drop-offs in order from the ${office.label} office:`,
+        ];
+        let n = 1;
+        for (const s of stops) {
+          const addr = await reverseGeocode(s.drop);
+          const who = s.isMentor ? `${s.name} (you — last stop)` : s.name;
+          const area = s.turfs > 1 ? `${s.turfs} areas` : s.label || "area";
+          lines.push(`${n++}) ${who} — ${addr ?? area}, ~${s.doors} doors`);
+          lines.push(
+            `https://maps.google.com/?q=${s.drop.lat.toFixed(6)},${s.drop.lng.toFixed(6)}`,
+          );
+        }
+        textBody = lines.join("\n");
+      }
+      vanTexts.push({ van: van.name, phone, body: textBody });
+
       vanPlans.push({
         van: van.name,
         office: van.office,
@@ -727,9 +1006,13 @@ async function runAssign(opts: {
         zip_score: zs.score,
         peak_hours: zs.perf.peak_hours,
         sector_distance_km: distKm === null ? undefined : Math.round(distKm * 10) / 10,
+        office_km: Math.round(officeKm),
+        door_target: perTarget,
+        doors_total: doorsTotal,
         canvassers: memberLines,
-        turfs_dealt: take,
-        turfs_needed: needed,
+        turfs_dealt: chain.length,
+        turfs_needed: van.members.length,
+        text_to: phone ? `…${phone.slice(-4)}` : null,
       });
       dealt = true;
       break;
@@ -760,6 +1043,7 @@ async function runAssign(opts: {
             assigned_by: null,
             color: assigneeColor(item.assigned_user_id),
             zip: item.zip,
+            ...(item.doorsFresh ? { doors_est: item.doors, doors_src: item.doorsSrc } : {}),
           })
           .eq("id", item.write.turfId)
           .is("assigned_user_id", null)
@@ -779,6 +1063,8 @@ async function runAssign(opts: {
             assigned_user_id: item.assigned_user_id,
             zip: item.zip,
             source: "history",
+            doors_est: item.doors,
+            doors_src: item.doorsSrc,
           })
           .select("id");
         if (error) throw error;
@@ -790,15 +1076,37 @@ async function runAssign(opts: {
     }
   }
 
+  // ── Mentor texts (after the writes, so the plan the mentor reads is real) ──
+  const textResults: Array<Record<string, unknown>> = [];
+  for (const t of vanTexts) {
+    if (opts.dryRun) {
+      textResults.push({
+        van: t.van,
+        would_send_to: t.phone ? `…${t.phone.slice(-4)}` : null,
+        preview: t.body,
+      });
+    } else if (!mentorTextEnabled) {
+      textResults.push({ van: t.van, sent: false, reason: "mentor_text_enabled is off" });
+    } else if (!t.phone) {
+      textResults.push({ van: t.van, sent: false, reason: "no mentor phone on file" });
+    } else if (!t.body) {
+      textResults.push({ van: t.van, sent: false, reason: "no plan to send" });
+    } else {
+      const r = await sendSms(t.phone, t.body);
+      textResults.push({ van: t.van, sent: r.ok, ...(r.error ? { error: r.error } : {}) });
+    }
+  }
+
   // ── Record the run ─────────────────────────────────────────────────────────
   const summary = {
     vans: vanPlans,
     shortfall_zips: shortfallZips,
     rest_days: restDays,
-    turfs_per_canvasser: turfsPer,
     pins_in_rest_window: pins.length,
     skipped_races: skippedRaces,
     day_offs_excluded: offIds.size,
+    mentor_text_enabled: mentorTextEnabled,
+    mentor_texts: textResults,
   };
   let runId: string | null = null;
   if (!opts.dryRun) {

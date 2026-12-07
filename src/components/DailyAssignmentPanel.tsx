@@ -15,7 +15,7 @@ import { ArcadePanel } from "@/components/arcade";
 import { Button } from "@/components/ui/button";
 import { assigneeColor, initials } from "@/lib/assignee-colors";
 import { toast } from "sonner";
-import { Bot, MapPin, Play, Power } from "lucide-react";
+import { Bot, MapPin, MessageSquare, Play, Power } from "lucide-react";
 
 type RunRow = {
   id: string;
@@ -32,13 +32,24 @@ type RunRow = {
       zip_score?: number;
       peak_hours?: number[];
       sector_distance_km?: number;
+      office_km?: number;
+      door_target?: number;
+      doors_total?: number;
+      text_to?: string | null;
       note?: string;
-      canvassers?: Array<{ canvasser: string; turfs: string[] }>;
+      canvassers?: Array<{ canvasser: string; doors?: number; turfs: string[] }>;
       turfs_dealt?: number;
       turfs_needed?: number;
     }>;
     shortfall_zips?: Array<{ zip: string; missing: number }>;
     rest_days?: number;
+    mentor_texts?: Array<{
+      van: string;
+      sent?: boolean;
+      reason?: string;
+      error?: string;
+      would_send_to?: string | null;
+    }>;
   } | null;
 };
 
@@ -66,7 +77,7 @@ export function DailyAssignmentPanel() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("system_settings")
-        .select("daily_assignment_enabled, daily_assignment_rest_days")
+        .select("daily_assignment_enabled, daily_assignment_rest_days, mentor_text_enabled")
         .eq("id", true)
         .maybeSingle();
       if (error) throw error;
@@ -110,6 +121,26 @@ export function DailyAssignmentPanel() {
     onError: (e) => toast.error(`Couldn't change the setting: ${(e as Error).message}`),
   });
 
+  const toggleTexts = useMutation({
+    mutationFn: async (next: boolean) => {
+      const { error } = await supabase
+        .from("system_settings")
+        .update({ mentor_text_enabled: next })
+        .eq("id", true);
+      if (error) throw error;
+      return next;
+    },
+    onSuccess: (next) => {
+      qc.invalidateQueries({ queryKey: ["daily-assignment-settings"] });
+      toast.success(
+        next
+          ? "Mentor texts are ON — each mentor gets the route at 7:00 AM"
+          : "Mentor texts are OFF",
+      );
+    },
+    onError: (e) => toast.error(`Couldn't change the setting: ${(e as Error).message}`),
+  });
+
   async function runNow(dryRun: boolean) {
     setRunning(true);
     try {
@@ -130,9 +161,11 @@ export function DailyAssignmentPanel() {
   }
 
   const enabled = settings.data?.daily_assignment_enabled === true;
+  const textsOn = settings.data?.mentor_text_enabled === true;
   const run = latestRun.data?.run ?? null;
   const vans = run?.summary?.vans ?? [];
   const shortfalls = run?.summary?.shortfall_zips ?? [];
+  const mentorTexts = run?.summary?.mentor_texts ?? [];
 
   return (
     <ArcadePanel
@@ -147,6 +180,15 @@ export function DailyAssignmentPanel() {
           >
             <Power className="w-4 h-4 mr-1" />
             {enabled ? "Auto: ON" : "Auto: OFF"}
+          </Button>
+          <Button
+            size="sm"
+            variant={textsOn ? "default" : "outline"}
+            disabled={toggleTexts.isPending || settings.isLoading}
+            onClick={() => toggleTexts.mutate(!textsOn)}
+          >
+            <MessageSquare className="w-4 h-4 mr-1" />
+            {textsOn ? "Texts: ON" : "Texts: OFF"}
           </Button>
           <Button size="sm" variant="outline" disabled={running} onClick={() => runNow(false)}>
             <Play className="w-4 h-4 mr-1" />
@@ -205,6 +247,12 @@ export function DailyAssignmentPanel() {
                             {v.sector_distance_km} km from lead van
                           </span>
                         )}
+                        {typeof v.doors_total === "number" && (
+                          <span className="text-xs text-muted-foreground tabular-nums">
+                            ~{v.doors_total} doors
+                            {typeof v.door_target === "number" ? ` (${v.door_target}/rep)` : ""}
+                          </span>
+                        )}
                       </>
                     ) : (
                       <span className="text-xs text-warning">{v.note ?? "no ground dealt"}</span>
@@ -229,6 +277,9 @@ export function DailyAssignmentPanel() {
                           <span className="truncate">{c.canvasser}</span>
                           <span className="text-xs text-muted-foreground truncate">
                             {c.turfs.length > 0 ? c.turfs.join(", ") : "no rested turf left"}
+                            {typeof c.doors === "number" && c.doors > 0
+                              ? ` · ~${c.doors} doors`
+                              : ""}
                           </span>
                         </li>
                       ))}
@@ -242,6 +293,21 @@ export function DailyAssignmentPanel() {
                 Needs turf cutting:{" "}
                 {shortfalls.map((s) => `${s.zip} (short ${s.missing})`).join(", ")} — draw areas
                 there or the engine will keep passing those ZIPs over.
+              </div>
+            )}
+            {mentorTexts.length > 0 && (
+              <div className="text-xs text-muted-foreground">
+                <MessageSquare className="w-3.5 h-3.5 inline mr-1 align-[-2px]" />
+                Mentor texts:{" "}
+                {mentorTexts
+                  .map((t) =>
+                    t.sent === true
+                      ? `${t.van} ✓`
+                      : t.would_send_to
+                        ? `${t.van} (preview)`
+                        : `${t.van} — ${t.error ?? t.reason ?? "not sent"}`,
+                  )
+                  .join(" · ")}
               </div>
             )}
           </>
