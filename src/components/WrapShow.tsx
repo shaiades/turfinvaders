@@ -578,8 +578,8 @@ function FinaleWrapSlide({ uid, rules }: { uid: string | undefined; rules: Arcad
       </p>
       {nxt && !loading && (
         <p className="mt-3 max-w-xs text-sm text-muted-foreground">
-          {Math.ceil(nxt.toGo)} pts to {nxt.next.label}. Sits score heaviest — every sit drains the
-          $100K Boss ($1,500 per $100K sold); tomorrow's first knock starts the climb.
+          {Math.ceil(nxt.toGo)} pts to {nxt.next.label}. Sits score heaviest — and every point
+          moves your pay tier; tomorrow's first knock starts the climb.
         </p>
       )}
       {!nxt && !loading && (

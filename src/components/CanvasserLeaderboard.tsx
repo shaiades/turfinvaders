@@ -27,9 +27,9 @@ type Metric = "pts" | "vol" | "lds";
 
 /**
  * The canvasser-facing arcade high-score hall: a top-3 PODIUM over a ranked
- * high-score table, plus Van Wars. The Month tab carries the $100K Boss meter
- * and a Points / "Bonus Race · $" toggle — the old separate Bonus tab, folded
- * into Month (2026-10-05) so the $100K boss has exactly one home. The live
+ * high-score table, plus Van Wars. The Month tab carries a Points / "Volume ·
+ * $" toggle — the old separate Bonus tab, folded into Month (2026-10-05; the
+ * $100K Boss itself retired with the role-cards plan 12/7). The live
  * credited sale $ and lead count ride alongside points on EVERY row and tab
  * (the old "PTS → $ → LEADS" line, restored 2026-10-07 on owner relay of
  * Ernie's ask: the van gets hyped seeing the money and leads tick when someone

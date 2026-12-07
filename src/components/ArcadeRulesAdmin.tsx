@@ -202,7 +202,7 @@ function RulesForm({ rules, onChanged }: { rules: ArcadeRules; onChanged: () => 
         </div>
         <p className="mt-2 text-xs text-muted-foreground">
           Belts re-weight ledger history live — safe to tune mid-contest. Belts are status
-          only; the finale cash is the $100K Boss ($1,500 per $100K sold) from the pay engine.
+          only; there is no finale cash (the $100K Boss retired with the role-cards plan 12/7).
         </p>
       </section>
       <NeonButton tone="turf-cyan" disabled={!dirty || save.isPending} onClick={() => save.mutate()}>
