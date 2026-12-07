@@ -88,8 +88,8 @@ export function PaycheckCard({
       const rate = Math.round((wk?.commission_rate ?? 0) * 100);
       return `${rate}% of ${money(wk?.sale_price_total ?? 0)} in sold volume`;
     }
-    if (kind === "sitBonus") return "Legacy sit bonus (pre–Dec 8 plan)";
-    if (kind === "monster") return "Legacy monster bonus (pre–Dec 8 plan)";
+    if (kind === "sitBonus") return "Legacy sit bonus (pre–Dec 7 plan)";
+    if (kind === "monster") return "Legacy monster bonus (pre–Dec 7 plan)";
     return "Legacy $100K volume bonus (pre–Dec 2026 plan)";
   };
 

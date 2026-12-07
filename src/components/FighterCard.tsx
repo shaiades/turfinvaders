@@ -1,7 +1,7 @@
 // ONE "Fighter" card — the canvasser's identity + progression in a single home
 // (consolidation 2026-10-05). The selfie→Street-Fighter cartoon, the weekly
 // pay tier and the arcade level sit side by side, with the badges row
-// underneath. Role-cards plan (2026-12-08): the old SCCE rank ladder, pay
+// underneath. Role-cards plan (2026-12-07): the old SCCE rank ladder, pay
 // lock and Boss Slayer money badge are retired — progression is the role
 // cards (/role-cards); this card keeps the money tier (real pay) and the
 // cosmetic level/badges. XP never touches pay. The level is LIFETIME XP

@@ -412,7 +412,7 @@ export function PayrollLedger() {
         a.sale_amount = Number(pc?.sale_price_total ?? 0);
         const profile = profileById.get(cid);
         const team = profile?.team_id ? teamById.get(profile.team_id) : null;
-        // Rank is legacy context (ladder retired 2026-12-08): kept on the row
+        // Rank is legacy context (ladder retired 2026-12-07): kept on the row
         // only because frozen runs and the CSV export carry the column.
         const rank =
           pc?.rank ??

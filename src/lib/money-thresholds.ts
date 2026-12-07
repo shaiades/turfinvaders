@@ -3,7 +3,7 @@
 // constants calc_weekly_paycheck mirrors (src/lib/pay.ts). Pure + verified
 // (scripts/verify-money.ts). Display only — nothing here writes or pays.
 //
-// Role-cards plan (2026-12-08): the ladder is the two hourly tiers, then
+// Role-cards plan (2026-12-07): the ladder is the two hourly tiers, then
 // commission forever — no sit bonus, no monster, no $100K volume chase.
 //   week points < 4   → "N pts → $28/hr" (the same line turns on 2%)
 //   week points < 8   → "N pts → $35/hr"

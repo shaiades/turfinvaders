@@ -7,7 +7,7 @@
 // engine (and pay.ts beside it) stay the source of truth, so if a rate
 // changes there it changes here for free.
 //
-// ROLE-CARDS PLAN (2026-12-08): canvassers are paid a tiered hourly base
+// ROLE-CARDS PLAN (2026-12-07): canvassers are paid a tiered hourly base
 // ($18/$28/$35 by weekly points) + commission (1%/2%) — nothing else. The
 // old sit bonus, $500 monster, $1,500-per-$100K boss and rank ladder are
 // retired; loot lines for them remain ONLY so paychecks from legacy weeks
@@ -21,7 +21,7 @@
 // gems. There is deliberately NO "bronze / per-appointment" line: no such
 // pay exists, and we never render a dollar figure that isn't in the engine.
 // Legacy bonus lines (sit / monster / $100K) appear only when the row
-// actually paid them — i.e. weeks before the 2026-12-08 role-cards cutover.
+// actually paid them — i.e. weeks before the 2026-12-07 role-cards cutover.
 
 export type LootCoin = "silver" | "gold" | "gems" | "chest";
 export type LootKind = "base" | "commission" | "sitBonus" | "monster" | "volumeBonus";

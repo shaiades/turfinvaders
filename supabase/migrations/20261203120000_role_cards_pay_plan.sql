@@ -1,4 +1,4 @@
--- Role-cards pay plan (owner decisions 2026-12-02, effective Mon 2026-12-08):
+-- Role-cards pay plan (owner decisions 2026-12-02, effective Mon 2026-12-07):
 --   · CDR hourly tiers move to the role-card plan: $18 at 0–3 weekly points,
 --     $28 at 4–7, $35 at 8+ (was $18/<3, $30/3+, $35/7+).
 --   · Commission: 1% at 0–3 points, 2% at 4+ (was 2% only at 7+).
@@ -12,7 +12,7 @@
 --     people now.
 --
 -- The cutover is IN THE MATH, not the deploy: weeks starting before
--- 2026-12-08 (and months before December) still compute under the old plan,
+-- 2026-12-07 (and months before December) still compute under the old plan,
 -- so historical recalculation and the 12/01–12/07 run are unchanged no
 -- matter when this applies.
 --
@@ -22,7 +22,7 @@
 --   supabase db query --linked --file supabase/migrations/20261203120000_role_cards_pay_plan.sql
 -- NEVER `db push` (remote migration history is empty).
 
--- ── 1) calc_weekly_paycheck v12: role-cards plan from 2026-12-08 ────────────
+-- ── 1) calc_weekly_paycheck v12: role-cards plan from 2026-12-07 ────────────
 
 DROP FUNCTION IF EXISTS public.calc_weekly_paycheck(uuid, date);
 
@@ -49,7 +49,7 @@ DECLARE
   -- they surface in exceptions for run review.)
   _week_end date := _week_start + 6;
   -- Role-cards pay plan applies to workweeks starting on/after this Monday.
-  _role_cards boolean := _week_start >= DATE '2026-12-08';
+  _role_cards boolean := _week_start >= DATE '2026-12-07';
   _sits int := 0; _points int := 0; _sales int := 0;
   _sale_total numeric := 0;
   _rate numeric := 18.00; _comm_rate numeric := 0.01;
@@ -204,7 +204,7 @@ BEGIN
   FROM public.profiles WHERE id=_canvasser_id;
 
   IF _role_cards THEN
-    -- Role-cards plan (2026-12-08+): $18 at 0–3, $28 at 4–7, $35 at 8+;
+    -- Role-cards plan (2026-12-07+): $18 at 0–3, $28 at 4–7, $35 at 8+;
     -- commission 1% at 0–3, 2% at 4+. No bonuses, no rank lock — rank is
     -- returned for history but never touches pay.
     IF _points >= 8 THEN _rate := 35.00;
@@ -216,7 +216,7 @@ BEGIN
     _sit_bonus := 0;
     _monster := 0;
   ELSE
-    -- Legacy plan (weeks before 2026-12-08), unchanged from v11.
+    -- Legacy plan (weeks before 2026-12-07), unchanged from v11.
     IF _points >= 7 THEN _rate := 35.00;
     ELSIF _points >= 3 THEN _rate := 30.00;
     ELSE _rate := 18.00; END IF;

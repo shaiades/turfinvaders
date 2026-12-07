@@ -3,7 +3,7 @@
 // ladder of STATUS trophies, weekly fight ROUNDs, a days-left bell, FINISH
 // HIM inside 25 pts of the next belt, and a straight-line pace line ("on
 // pace for RED"). Belts are status; the money is the role-cards pay plan
-// itself (2026-12-08: hourly tiers + commission — the $100K Boss bonus
+// itself (2026-12-07: hourly tiers + commission — the $100K Boss bonus
 // retired with November as its last month). Standings re-weight the ledger
 // in code (finalePoints) so sits and confirmed leads dominate. Config lives
 // in arcade_rules.finale (ArcadeRulesAdmin edits it live); this tab only

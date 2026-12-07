@@ -7,7 +7,7 @@
 // projections only; real paychecks must come from the calc_weekly_paycheck
 // RPC (via getWeeklyPaycheck/getWeeklyPaychecks server fns).
 //
-// ROLE-CARDS PLAN (workweeks starting 2026-12-08, the only plan this mirror
+// ROLE-CARDS PLAN (workweeks starting 2026-12-07, the only plan this mirror
 // speaks): tiered hourly by weekly points — $18 at 0–3, $28 at 4–7, $35 at
 // 8+ — plus commission on own confirmed sales, 1% at 0–3 points and 2% from
 // 4. No sit bonus, no Monster bonus, no monthly $100K volume bonus, and the
@@ -18,7 +18,7 @@
 
 /** First workweek (Mon, LA time) paid under the role-cards plan. Weeks
  *  before this pay the legacy plan inside the SQL engine. */
-export const PAY_PLAN_CUTOVER = "2026-12-08";
+export const PAY_PLAN_CUTOVER = "2026-12-07";
 
 /** Points: a pitch-miss sit = 1 pt, a sale = 2 pts (demos_sits includes sale rows). */
 export const POINTS_TIER_MID = 4;

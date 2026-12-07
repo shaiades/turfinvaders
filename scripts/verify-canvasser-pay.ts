@@ -2,7 +2,7 @@
  *  src/lib/canvasserPay.ts — run with `npm run verify:canvasserpay`.
  *
  *  Pins the things that must never drift from the real pay engine
- *  (role-cards plan, 2026-12-08):
+ *  (role-cards plan, 2026-12-07):
  *   · loot folds the clocked components and invents no per-appt line,
  *   · retired bonus lines (sit/monster/$100K) appear ONLY when a legacy row
  *     actually paid them — never on a $0 current-plan paycheck,

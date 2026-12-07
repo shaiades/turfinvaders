@@ -273,7 +273,7 @@ export function useArcadeLadder(range: RangeKey): ArcadeLadder {
 
 /** Month-to-date credited sale volume for one canvasser — the pay engine's
  *  monthly sale_price_total (cancellations already excluded). The $100K boss
- *  retired with the role-cards plan (2026-12-08); volume is now a scoreboard
+ *  retired with the role-cards plan (2026-12-07); volume is now a scoreboard
  *  stat, not a bonus meter. */
 export function useMonthVolume(userId: string): { monthVolume: number; loading: boolean } {
   const earnings = useMyEarnings(userId);

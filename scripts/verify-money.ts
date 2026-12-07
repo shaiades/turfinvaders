@@ -1,7 +1,7 @@
 /** Assertions for the "next dollar" engine in src/lib/money-thresholds.ts —
  *  run with `npm run verify:money`.
  *
- *  Pins the role-cards ladder (2026-12-08) against the REAL pay constants
+ *  Pins the role-cards ladder (2026-12-07) against the REAL pay constants
  *  (src/lib/pay.ts mirrors calc_weekly_paycheck v12):
  *   · tiers at 4 pts ($28/hr, same line turns on 2% commission) and 8 pts
  *     ($35/hr) — no bonuses anywhere on the ladder,
