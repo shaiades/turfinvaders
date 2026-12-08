@@ -1894,6 +1894,32 @@ export type Database = {
           },
         ]
       }
+      mentor_contacts: {
+        Row: {
+          phone: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          phone: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          phone?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "mentor_contacts_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       monday_write_locks: {
         Row: {
           acquired_at: string
@@ -4294,6 +4320,7 @@ export type Database = {
           id: boolean
           incoming_leads_board_id: string | null
           live_dispatch_mode: string
+          mentor_text_enabled: boolean
           monday_api_token: string | null
           monday_template_board_id: string | null
           monday_webhook_secret: string | null
@@ -4324,6 +4351,7 @@ export type Database = {
           id?: boolean
           incoming_leads_board_id?: string | null
           live_dispatch_mode?: string
+          mentor_text_enabled?: boolean
           monday_api_token?: string | null
           monday_template_board_id?: string | null
           monday_webhook_secret?: string | null
@@ -4354,6 +4382,7 @@ export type Database = {
           id?: boolean
           incoming_leads_board_id?: string | null
           live_dispatch_mode?: string
+          mentor_text_enabled?: boolean
           monday_api_token?: string | null
           monday_template_board_id?: string | null
           monday_webhook_secret?: string | null
@@ -4699,6 +4728,8 @@ export type Database = {
           color: string
           created_at: string
           created_by: string | null
+          doors_est: number | null
+          doors_src: string | null
           id: string
           name: string
           notes: string | null
@@ -4714,6 +4745,8 @@ export type Database = {
           color?: string
           created_at?: string
           created_by?: string | null
+          doors_est?: number | null
+          doors_src?: string | null
           id?: string
           name: string
           notes?: string | null
@@ -4729,6 +4762,8 @@ export type Database = {
           color?: string
           created_at?: string
           created_by?: string | null
+          doors_est?: number | null
+          doors_src?: string | null
           id?: string
           name?: string
           notes?: string | null
