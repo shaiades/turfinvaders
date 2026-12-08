@@ -257,9 +257,42 @@ async function osmDoorCount(poly: LatLng[]): Promise<number | null> {
   }
 }
 
-/** Nearest street address for a drop-off point (Nominatim reverse geocode,
- *  1 req/s politeness). null → the text falls back to the maps link alone. */
+/** Nearest street address for a drop-off point. ArcGIS first: Nominatim and
+ *  Photon both 403 Supabase egress IPs (seen in function logs 2026-12-08),
+ *  while Esri's keyless reverseGeocode allows light non-stored use anywhere.
+ *  null → the text falls back to the turf name + maps link. */
 async function reverseGeocode(p: LatLng): Promise<string | null> {
+  return (await arcgisReverse(p)) ?? (await nominatimReverse(p)) ?? (await photonReverse(p));
+}
+
+async function arcgisReverse(p: LatLng): Promise<string | null> {
+  try {
+    await sleep(250);
+    const res = await fetch(
+      `https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/reverseGeocode?f=json&location=${p.lng},${p.lat}&featureTypes=PointAddress,StreetAddress`,
+      {
+        headers: { "User-Agent": "turf-dispatch/1.0" },
+        signal: AbortSignal.timeout(8_000),
+      },
+    );
+    if (!res.ok) {
+      console.warn(`arcgis reverse ${res.status}`);
+      return null;
+    }
+    const d = (await res.json()) as {
+      address?: { Address?: string; City?: string };
+      error?: unknown;
+    };
+    const road = d.address?.Address || null;
+    if (!road) return null;
+    return [road, d.address?.City || null].filter(Boolean).join(", ");
+  } catch (e) {
+    console.warn(`arcgis reverse failed: ${e instanceof Error ? e.message : e}`);
+    return null;
+  }
+}
+
+async function nominatimReverse(p: LatLng): Promise<string | null> {
   try {
     await sleep(1100);
     const res = await fetch(
@@ -271,23 +304,22 @@ async function reverseGeocode(p: LatLng): Promise<string | null> {
     );
     if (!res.ok) {
       console.warn(`nominatim reverse ${res.status}`);
-      return await photonReverse(p);
+      return null;
     }
     const d = (await res.json()) as { address?: Record<string, string> };
     const a = d.address ?? {};
     const road = a.road ?? a.pedestrian ?? a.residential ?? null;
-    if (!road) return await photonReverse(p);
+    if (!road) return null;
     const city = a.city ?? a.town ?? a.village ?? a.suburb ?? null;
     const num = a.house_number ?? null;
     return [num ? `${num} ${road}` : road, city].filter(Boolean).join(", ");
   } catch (e) {
     console.warn(`nominatim reverse failed: ${e instanceof Error ? e.message : e}`);
-    return await photonReverse(p);
+    return null;
   }
 }
 
-/** Fallback geocoder: Photon (OSM-based, komoot). Nominatim refuses some
- *  datacenter IPs, which silently stripped every address from the texts. */
+/** Last-resort fallback: Photon (OSM-based, komoot). */
 async function photonReverse(p: LatLng): Promise<string | null> {
   try {
     const res = await fetch(`https://photon.komoot.io/reverse?lat=${p.lat}&lon=${p.lng}`, {
