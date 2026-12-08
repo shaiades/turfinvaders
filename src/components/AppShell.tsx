@@ -135,6 +135,9 @@ const CANVASSER_ALLOWED = [
   "/learn",
   "/leaderboard",
   "/daily-wrap",
+  // Role Cards — the career ladder. Every field role may read every card
+  // (owner ask 2026-12-02); linked from the Learn page, not the tab bar.
+  "/role-cards",
   // A canvasser who deep-links into My Purpose must SEE the spec's "coming
   // later" message — this guard fires before the route could render it, so
   // the path has to be allowed through; the route shows the message.
@@ -146,7 +149,7 @@ const CANVASSER_ALLOWED = [
 // on this list UNCONDITIONALLY — gating it on the launch flag here would
 // race the flag query on a deep link and bounce a legitimate rep; the route
 // itself redirects pre-launch reps.
-const SALES_REP_ALLOWED = ["/close-kombat", "/my-purpose"];
+const SALES_REP_ALLOWED = ["/close-kombat", "/my-purpose", "/role-cards"];
 
 export function AppShell({ children }: { children: ReactNode }) {
   const { user, role, realRole, experienceRole, displayName, realDisplayName, accessRevoked } =

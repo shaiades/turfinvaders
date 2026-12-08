@@ -2,21 +2,12 @@ import { useEffect, useState } from "react";
 import { useRealtimeInvalidate } from "@/hooks/useRealtimeInvalidate";
 import { useArcadeScore } from "@/hooks/useArcadeScore";
 import { comboDisplay } from "@/lib/canvasser-arcade";
-import {
-  HOURLY_MID,
-  HOURLY_TOP,
-  POINTS_TIER_MID,
-  POINTS_TIER_TOP,
-  payRateForPoints,
-  weeklyPoints,
-} from "@/lib/pay";
+import { HOURLY_MID, HOURLY_TOP, POINTS_TIER_MID, POINTS_TIER_TOP, weeklyPoints } from "@/lib/pay";
 import { addDaysISO, laWeekStartISO } from "@/lib/dates";
-import { RankPill } from "@/components/RankPill";
 import { metricText } from "@/components/arcade";
 import { dailyLogKeys, sumLogCounters, useSixtyDayLogs, useTodayLogs } from "@/hooks/useDailyLogs";
 import { useCanvasserProfile } from "@/hooks/useCanvasserProfile";
 import { useLifetimeXp } from "@/hooks/useLifetimeXp";
-import { useBossMeter } from "@/hooks/useCanvasserArcade";
 import { useOpenShift, useTodayShifts } from "@/hooks/useTimeClockSelf";
 
 /**
@@ -43,12 +34,6 @@ export function CanvasserHUD({ userId }: { userId: string }) {
   // key with FighterCard/useWrapData: zero extra fetches). The level-up
   // CELEBRATION belongs to the Fighter card, not this strip.
   const lifetime = useLifetimeXp(userId, { celebrate: false });
-  // The $100K Boss (engagement audit §1.7): once the boss is more than half
-  // down, the chase to the $1,500 chest earns a permanent spot on the strip —
-  // goal-gradient, the pull strengthens as the number shrinks. Rides the
-  // shared useMyEarnings cache; zero extra fetches.
-  const { boss } = useBossMeter(userId);
-  const bossChase = boss.hpInto > boss.hpMax / 2;
 
   // New pings land on the HUD the moment they hit daily_logs. Invalidate the
   // whole self prefix, not just today's key — the 60d cache feeds the Stats
@@ -71,12 +56,8 @@ export function CanvasserHUD({ userId }: { userId: string }) {
   const wk = sumLogCounters(weekRows);
   const wkPts = weeklyPoints(wk.demos_sits, wk.sales);
 
-  const rank = profile.data?.current_rank ?? "Jr. Silver";
-  const rankForRates = profile.data?.pay_lock_status === "reverted" ? null : rank;
-  const rateLocked = payRateForPoints(0, rankForRates) === HOURLY_TOP;
-  const tierHint = rateLocked
-    ? `$${HOURLY_TOP}/hr locked`
-    : wkPts >= POINTS_TIER_TOP
+  const tierHint =
+    wkPts >= POINTS_TIER_TOP
       ? `$${HOURLY_TOP}/hr max`
       : wkPts >= POINTS_TIER_MID
         ? `${POINTS_TIER_TOP - wkPts} to $${HOURLY_TOP}/hr`
@@ -103,64 +84,51 @@ export function CanvasserHUD({ userId }: { userId: string }) {
 
   return (
     <>
-    <div
-      data-tour="hud"
-      className="border-t border-border/60 px-4 py-1.5 flex items-center justify-between gap-3 text-[10px] font-display uppercase tracking-widest"
-    >
-      {offClock ? (
-        <span className="animate-pulse rounded-full border border-[var(--destructive)] px-2 py-0.5 text-[var(--destructive)]">
-          ⚠ Off the clock
-        </span>
-      ) : (
-        <span className="flex min-w-0 items-center gap-1.5">
-          <RankPill rank={rank} tappable />
-          {/* Lifetime arcade level — identity, not money (title lives on the
+      <div
+        data-tour="hud"
+        className="border-t border-border/60 px-4 py-1.5 flex items-center justify-between gap-3 text-[10px] font-display uppercase tracking-widest"
+      >
+        {offClock ? (
+          <span className="animate-pulse rounded-full border border-[var(--destructive)] px-2 py-0.5 text-[var(--destructive)]">
+            ⚠ Off the clock
+          </span>
+        ) : (
+          <span className="flex min-w-0 items-center gap-1.5">
+            {/* Lifetime arcade level — identity, not money (title lives on the
               Fighter card; the chip stays tiny for 390px phones). */}
-          {lifetime.level && (
-            <span
-              title={lifetime.level.title}
-              className="rounded border border-[var(--turf-cyan)]/50 px-1.5 py-0.5 text-[var(--turf-cyan)]"
-            >
-              LV {lifetime.level.level}
-            </span>
-          )}
-        </span>
-      )}
-      {/* flex-wrap: on the narrowest phones the money hint wraps to its own
-          line instead of overflowing or vanishing. */}
-      <div className="flex min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-0.5 tabular-nums">
-        <span className="text-muted-foreground">
-          Leads ·{" "}
-          <span className={broken ? "text-muted-foreground/40" : metricText(called, "text-neon")}>
-            {broken ? "—" : called}
-          </span>
-        </span>
-        <span className="text-muted-foreground">
-          Wk Pts ·{" "}
-          <span
-            className={wkBroken ? "text-muted-foreground/40" : metricText(wkPts, "text-victory")}
-          >
-            {wkBroken ? "—" : wkPts}
-          </span>
-        </span>
-        {/* The money hint shows at EVERY width — standard 390px iPhones were
-            hiding exactly the line that makes the game pay (audit 2026-10-15). */}
-        {!wkBroken && <span className="text-muted-foreground/70">{tierHint}</span>}
-        {/* Boss chase — the final stretch to the $1,500 chest. */}
-        {bossChase && (
-          <span
-            className={
-              boss.enraged
-                ? "animate-pulse text-[var(--kombat-red)]"
-                : "text-[var(--kombat-gold)]"
-            }
-          >
-            {boss.enraged ? "⚔ BOSS 1 ROOF AWAY" : `⚔ $${Math.ceil(boss.hpLeft / 1000)}K to $1.5K`}
+            {lifetime.level && (
+              <span
+                title={lifetime.level.title}
+                className="rounded border border-[var(--turf-cyan)]/50 px-1.5 py-0.5 text-[var(--turf-cyan)]"
+              >
+                LV {lifetime.level.level}
+              </span>
+            )}
           </span>
         )}
+        {/* flex-wrap: on the narrowest phones the money hint wraps to its own
+          line instead of overflowing or vanishing. */}
+        <div className="flex min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-0.5 tabular-nums">
+          <span className="text-muted-foreground">
+            Leads ·{" "}
+            <span className={broken ? "text-muted-foreground/40" : metricText(called, "text-neon")}>
+              {broken ? "—" : called}
+            </span>
+          </span>
+          <span className="text-muted-foreground">
+            Wk Pts ·{" "}
+            <span
+              className={wkBroken ? "text-muted-foreground/40" : metricText(wkPts, "text-victory")}
+            >
+              {wkBroken ? "—" : wkPts}
+            </span>
+          </span>
+          {/* The money hint shows at EVERY width — standard 390px iPhones were
+            hiding exactly the line that makes the game pay (audit 2026-10-15). */}
+          {!wkBroken && <span className="text-muted-foreground/70">{tierHint}</span>}
+        </div>
       </div>
-    </div>
-    <ArcadeScoreStrip userId={userId} />
+      <ArcadeScoreStrip userId={userId} />
     </>
   );
 }
@@ -222,7 +190,11 @@ function ArcadeScoreStrip({ userId }: { userId: string }) {
       {/* COMBO chain + drain bar */}
       {combo.alive && (
         <div className="flex shrink-0 items-center gap-1.5">
-          <span className={dying ? "animate-pulse text-[var(--kombat-red)]" : "text-[var(--kombat-gold)]"}>
+          <span
+            className={
+              dying ? "animate-pulse text-[var(--kombat-red)]" : "text-[var(--kombat-gold)]"
+            }
+          >
             🔥 x{combo.count}
           </span>
           <div className="h-1.5 w-12 overflow-hidden rounded-sm bg-border/70" aria-hidden>

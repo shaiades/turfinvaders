@@ -187,14 +187,9 @@ export function useCanvasserStats(userId: string) {
 
     const weekPoints = weeklyPoints(week.demos_sits, week.sales);
     const weekHours = clockedQuery.data ?? 0;
-    // Rank rate-locks apply here too — the display estimate must never
-    // disagree with calc_weekly_paycheck. A reverted pay lock suspends the
-    // rank rate, so the rank is withheld from the tier math in that state.
-    const rankForRates =
-      profile.data?.pay_lock_status === "reverted" ? null : (profile.data?.current_rank ?? null);
-    const hourlyRate = payRateForPoints(weekPoints, rankForRates);
+    const hourlyRate = payRateForPoints(weekPoints);
     const weekBase = weekHours * hourlyRate;
-    const weekCommissionRate = commissionRateForPoints(weekPoints, rankForRates);
+    const weekCommissionRate = commissionRateForPoints(weekPoints);
     const weekCommission = weekRevenue * weekCommissionRate;
     // Month-level projection uses the base rate — the real per-week rate comes from the RPC.
     const monthCommission = monthRevenue * COMMISSION_BASE;
@@ -217,7 +212,7 @@ export function useCanvasserStats(userId: string) {
           ? personalAgg.people_talked_to / personalAgg.doors_knocked
           : null,
     };
-  }, [logsQuery.data, metricsQuery.data, salesQuery.data, clockedQuery.data, profile.data]);
+  }, [logsQuery.data, metricsQuery.data, salesQuery.data, clockedQuery.data]);
 
   // Talk-per-door: personal 60d history when it's driving the rates,
   // industry-typical ~27% otherwise (talks aren't in the company baseline).
@@ -229,8 +224,8 @@ export function useCanvasserStats(userId: string) {
   // Live whole-day totals across office rows — updates per pin drop.
   const today = sumLogCounters(todayQuery.data);
 
-  // Pay-engine truth (base + commission + sit/monster bonuses, rank locks
-  // honored); the client estimate only bridges the loading gap.
+  // Pay-engine truth (base + commission); the client estimate only bridges
+  // the loading gap.
   const weeklyPay = earnings.weekPaycheck?.total_pay ?? derived.weekBase + derived.weekCommission;
 
   const lpd =

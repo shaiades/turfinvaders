@@ -30,6 +30,7 @@ import { Route as AuthenticatedOfficeRouteImport } from './routes/_authenticated
 import { Route as AuthenticatedPhonesRouteImport } from './routes/_authenticated/phones'
 import { Route as AuthenticatedPlaybookRouteImport } from './routes/_authenticated/playbook'
 import { Route as AuthenticatedReportsRouteImport } from './routes/_authenticated/reports'
+import { Route as AuthenticatedRoleCardsRouteImport } from './routes/_authenticated/role-cards'
 import { Route as AuthenticatedUsersRouteImport } from './routes/_authenticated/users'
 import { Route as ApiCallbackRouteImport } from './routes/api/callback'
 import { Route as AuthCallbackRouteImport } from './routes/auth_.callback'
@@ -158,6 +159,11 @@ const AuthenticatedReportsRoute = AuthenticatedReportsRouteImport.update({
   path: '/reports',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedRoleCardsRoute = AuthenticatedRoleCardsRouteImport.update({
+  id: '/role-cards',
+  path: '/role-cards',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedUsersRoute = AuthenticatedUsersRouteImport.update({
   id: '/users',
   path: '/users',
@@ -279,6 +285,7 @@ export interface FileRoutesByFullPath {
   '/phones': typeof AuthenticatedPhonesRoute
   '/playbook': typeof AuthenticatedPlaybookRoute
   '/reports': typeof AuthenticatedReportsRoute
+  '/role-cards': typeof AuthenticatedRoleCardsRoute
   '/users': typeof AuthenticatedUsersRoute
   '/api/callback': typeof ApiCallbackRoute
   '/auth/callback': typeof AuthCallbackRoute
@@ -319,6 +326,7 @@ export interface FileRoutesByTo {
   '/phones': typeof AuthenticatedPhonesRoute
   '/playbook': typeof AuthenticatedPlaybookRoute
   '/reports': typeof AuthenticatedReportsRoute
+  '/role-cards': typeof AuthenticatedRoleCardsRoute
   '/users': typeof AuthenticatedUsersRoute
   '/api/callback': typeof ApiCallbackRoute
   '/auth/callback': typeof AuthCallbackRoute
@@ -361,6 +369,7 @@ export interface FileRoutesById {
   '/_authenticated/phones': typeof AuthenticatedPhonesRoute
   '/_authenticated/playbook': typeof AuthenticatedPlaybookRoute
   '/_authenticated/reports': typeof AuthenticatedReportsRoute
+  '/_authenticated/role-cards': typeof AuthenticatedRoleCardsRoute
   '/_authenticated/users': typeof AuthenticatedUsersRoute
   '/api/callback': typeof ApiCallbackRoute
   '/auth_/callback': typeof AuthCallbackRoute
@@ -403,6 +412,7 @@ export interface FileRouteTypes {
     | '/phones'
     | '/playbook'
     | '/reports'
+    | '/role-cards'
     | '/users'
     | '/api/callback'
     | '/auth/callback'
@@ -443,6 +453,7 @@ export interface FileRouteTypes {
     | '/phones'
     | '/playbook'
     | '/reports'
+    | '/role-cards'
     | '/users'
     | '/api/callback'
     | '/auth/callback'
@@ -484,6 +495,7 @@ export interface FileRouteTypes {
     | '/_authenticated/phones'
     | '/_authenticated/playbook'
     | '/_authenticated/reports'
+    | '/_authenticated/role-cards'
     | '/_authenticated/users'
     | '/api/callback'
     | '/auth_/callback'
@@ -669,6 +681,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedReportsRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/role-cards': {
+      id: '/_authenticated/role-cards'
+      path: '/role-cards'
+      fullPath: '/role-cards'
+      preLoaderRoute: typeof AuthenticatedRoleCardsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/users': {
       id: '/_authenticated/users'
       path: '/users'
@@ -831,6 +850,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedPhonesRoute: typeof AuthenticatedPhonesRoute
   AuthenticatedPlaybookRoute: typeof AuthenticatedPlaybookRoute
   AuthenticatedReportsRoute: typeof AuthenticatedReportsRoute
+  AuthenticatedRoleCardsRoute: typeof AuthenticatedRoleCardsRoute
   AuthenticatedUsersRoute: typeof AuthenticatedUsersRoute
   AuthenticatedCanvassersCanvasserIdRoute: typeof AuthenticatedCanvassersCanvasserIdRouteWithChildren
   AuthenticatedMyPurposeWorkshopRoute: typeof AuthenticatedMyPurposeWorkshopRoute
@@ -859,6 +879,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedPhonesRoute: AuthenticatedPhonesRoute,
   AuthenticatedPlaybookRoute: AuthenticatedPlaybookRoute,
   AuthenticatedReportsRoute: AuthenticatedReportsRoute,
+  AuthenticatedRoleCardsRoute: AuthenticatedRoleCardsRoute,
   AuthenticatedUsersRoute: AuthenticatedUsersRoute,
   AuthenticatedCanvassersCanvasserIdRoute:
     AuthenticatedCanvassersCanvasserIdRouteWithChildren,

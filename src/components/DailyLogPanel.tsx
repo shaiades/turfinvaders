@@ -12,13 +12,11 @@ import { toast } from "sonner";
 import { Plus, Save, Send } from "lucide-react";
 import { addDaysISO, laWeekStartISO } from "@/lib/dates";
 import {
+  COMMISSION_TOP,
   HOURLY_MID,
   HOURLY_TOP,
-  MONSTER_BONUS,
-  MONSTER_THRESHOLD,
   POINTS_TIER_MID,
   POINTS_TIER_TOP,
-  SIT_BONUS_THRESHOLD,
   weeklyPoints,
 } from "@/lib/pay";
 import { MondayEmbed } from "@/components/MondayEmbed";
@@ -56,13 +54,7 @@ const VOCAB: { key: LogKey; label: string; hint?: string }[] = [
 ];
 
 type LogKey =
-  | "next_days"
-  | "future_leads"
-  | "demos_sits"
-  | "sales"
-  | "one_legs"
-  | "no_shows"
-  | "no_demo";
+  "next_days" | "future_leads" | "demos_sits" | "sales" | "one_legs" | "no_shows" | "no_demo";
 
 type LogField = LogKey;
 type LogState = Record<LogKey, number>;
@@ -221,17 +213,15 @@ export function DailyLogPanel({
             <span className="text-victory">{previewPts}</span>
             <span className="text-muted-foreground">
               {" · "}
-              {previewPts >= MONSTER_THRESHOLD
-                ? `$${MONSTER_BONUS} monster secured 💰`
-                : previewPts >= POINTS_TIER_TOP
-                  ? `${MONSTER_THRESHOLD - previewPts} more = $${MONSTER_BONUS} monster`
-                  : previewPts >= POINTS_TIER_MID
-                    ? `${POINTS_TIER_TOP - previewPts} more = $${HOURLY_TOP}/hr + 2% comm`
-                    : `${POINTS_TIER_MID - previewPts} more = $${HOURLY_MID}/hr`}
+              {previewPts >= POINTS_TIER_TOP
+                ? `$${HOURLY_TOP}/hr max secured 💰`
+                : previewPts >= POINTS_TIER_MID
+                  ? `${POINTS_TIER_TOP - previewPts} more = $${HOURLY_TOP}/hr`
+                  : `${POINTS_TIER_MID - previewPts} more = $${HOURLY_MID}/hr + ${COMMISSION_TOP * 100}% comm`}
             </span>
           </div>
           <div className="mt-1 text-[9px] font-display uppercase tracking-widest text-muted-foreground/70">
-            PM sit = 1 pt · sale = 2 pts · sits past {SIT_BONUS_THRESHOLD} pay a bonus each
+            PM sit = 1 pt · sale = 2 pts · every sale pays commission in cash
           </div>
         </div>
 
