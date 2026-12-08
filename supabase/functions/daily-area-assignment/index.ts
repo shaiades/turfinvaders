@@ -269,15 +269,46 @@ async function reverseGeocode(p: LatLng): Promise<string | null> {
         signal: AbortSignal.timeout(8_000),
       },
     );
-    if (!res.ok) return null;
+    if (!res.ok) {
+      console.warn(`nominatim reverse ${res.status}`);
+      return await photonReverse(p);
+    }
     const d = (await res.json()) as { address?: Record<string, string> };
     const a = d.address ?? {};
     const road = a.road ?? a.pedestrian ?? a.residential ?? null;
-    if (!road) return null;
+    if (!road) return await photonReverse(p);
     const city = a.city ?? a.town ?? a.village ?? a.suburb ?? null;
     const num = a.house_number ?? null;
     return [num ? `${num} ${road}` : road, city].filter(Boolean).join(", ");
-  } catch {
+  } catch (e) {
+    console.warn(`nominatim reverse failed: ${e instanceof Error ? e.message : e}`);
+    return await photonReverse(p);
+  }
+}
+
+/** Fallback geocoder: Photon (OSM-based, komoot). Nominatim refuses some
+ *  datacenter IPs, which silently stripped every address from the texts. */
+async function photonReverse(p: LatLng): Promise<string | null> {
+  try {
+    const res = await fetch(`https://photon.komoot.io/reverse?lat=${p.lat}&lon=${p.lng}`, {
+      headers: { "User-Agent": "turf-dispatch/1.0" },
+      signal: AbortSignal.timeout(8_000),
+    });
+    if (!res.ok) {
+      console.warn(`photon reverse ${res.status}`);
+      return null;
+    }
+    const d = (await res.json()) as {
+      features?: Array<{ properties?: Record<string, string> }>;
+    };
+    const a = d.features?.[0]?.properties ?? {};
+    const road = a.street ?? (a.type === "house" || a.type === "street" ? a.name : null) ?? null;
+    if (!road) return null;
+    const city = a.city ?? a.district ?? null;
+    const num = a.housenumber ?? null;
+    return [num ? `${num} ${road}` : road, city].filter(Boolean).join(", ");
+  } catch (e) {
+    console.warn(`photon reverse failed: ${e instanceof Error ? e.message : e}`);
     return null;
   }
 }
@@ -827,10 +858,13 @@ async function runAssign(opts: {
       const maxTurfs = van.members.length * MAX_TURFS_PER_MEMBER;
       let doorsTotal = 0;
       let walk = office.pt;
+      // Floor: at least one turf per member, even when a few oversized turfs
+      // blow past the door budget — otherwise the tail of the route (the
+      // mentor included, who sorts last) gets nothing to knock.
       while (
         pool.length > 0 &&
         chain.length < maxTurfs &&
-        doorsTotal < perTarget * van.members.length
+        (doorsTotal < perTarget * van.members.length || chain.length < van.members.length)
       ) {
         let bestIdx = 0;
         let bestD = Infinity;
