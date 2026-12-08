@@ -415,9 +415,28 @@ function FleetDispatchInner({
     () => new Map<string, Record<string, number>>(Object.entries(production.data?.dayPoints ?? {})),
     [production.data],
   );
+  // Per-day pipeline split per canvasser — the SAME daily_metrics math as the
+  // board's Sub/Con columns (sub = confirmed + future + killed + no-answers,
+  // credited to the submission day), so a row's day chips sum to its Sub and
+  // Con cells. Days with no actioned leads get no key: "worked" stays owned
+  // by dayPoints (field activity).
+  const dayLeadsByUser = useMemo(() => {
+    const acc = new Map<string, Record<string, { s: number; c: number }>>();
+    for (const m of metrics) {
+      const c = m.leads_confirmed ?? 0;
+      const s = c + (m.future ?? 0) + (m.killed ?? 0) + (m.no_answers ?? 0);
+      if (s <= 0) continue;
+      const rec = acc.get(m.canvasser_id) ?? {};
+      const cell = (rec[m.metric_date] ??= { s: 0, c: 0 });
+      cell.s += s;
+      cell.c += c;
+      acc.set(m.canvasser_id, rec);
+    }
+    return acc;
+  }, [metrics]);
   // Week tab only: the Mon–Sun strip under each rep — which days they worked
-  // and what they scored each day (owner ask 2026-12-07, so a two-day week
-  // reads as two days, not a bad full week).
+  // and each day's submitted/confirmed leads, e.g. "4/3" (owner asks
+  // 2026-12-07/08, so a two-day week reads as two days, not a bad full week).
   const weekStrip = useMemo(() => {
     if (tab !== "week") return null;
     const days = Array.from({ length: 7 }, (_, i) => addDaysISO(week.weekStartISO, i));
@@ -430,8 +449,21 @@ function FleetDispatchInner({
       }
       return merged;
     };
-    return { days, todayISO: today, ptsFor };
-  }, [tab, week.weekStartISO, dayPointsByUser, today]);
+    const leadsFor = (ids: string[]) => {
+      const merged: Record<string, { s: number; c: number }> = {};
+      for (const id of ids) {
+        const rec = dayLeadsByUser.get(id);
+        if (!rec) continue;
+        for (const [d, v] of Object.entries(rec)) {
+          const cell = (merged[d] ??= { s: 0, c: 0 });
+          cell.s += v.s;
+          cell.c += v.c;
+        }
+      }
+      return merged;
+    };
+    return { days, todayISO: today, ptsFor, leadsFor };
+  }, [tab, week.weekStartISO, dayPointsByUser, dayLeadsByUser, today]);
   const volumeByUser = useMemo(
     () => new Map(Object.entries(production.data?.volume ?? {})),
     [production.data],
@@ -1131,7 +1163,7 @@ function FleetDispatchInner({
     tab === "day"
       ? `The day's roster is who CLOCKED IN that day — no punch and no production, no row, and days you weren't clocked in never count toward the suspension list. Every number shows the selected day. Funnel columns credit the day the lead was SUBMITTED — a confirm recorded Monday for a Friday lead updates Friday, so recent days keep filling in for a few days. Lead results, Sales, and Points credit each card's BLOCK day (the weekday it ran on the Block board). Volume is sale dollars confirmed that day, midnight to midnight Pacific, net of cancelled sales. ${cancelNote}`
       : tab === "week"
-        ? `Funnel counts credit each lead's submission day, so a just-closed week keeps filling in early the next week. Lead results credit each card's BLOCK day (the weekday it ran on the Block board), Mon–Sun of the selected week, Pacific time. Points: PM = 1 pt, Sale = 2 pts; BO/RS = 0. The day strip under each rep shows that day's points — "—" means no field activity that day, so judge the week by the days actually worked. Volume runs Mon 12:00 AM → next Mon 12:00 AM Pacific, net of cancelled sales. ${cancelNote}`
+        ? `Funnel counts credit each lead's submission day, so a just-closed week keeps filling in early the next week. Lead results credit each card's BLOCK day (the weekday it ran on the Block board), Mon–Sun of the selected week, Pacific time. Points: PM = 1 pt, Sale = 2 pts; BO/RS = 0. The day strip under each rep reads submitted/confirmed leads per day ("4/3" = turned in 4, 3 confirmed — same submission-day math as the Sub and Con columns; points in the hover). "—" means no activity that day, so judge the week by the days actually worked. Volume runs Mon 12:00 AM → next Mon 12:00 AM Pacific, net of cancelled sales. ${cancelNote}`
         : `Every number covers the calendar month, Pacific time — funnel counts on each lead's submission day, lead results on each card's block day. Points: PM = 1 pt, Sale = 2 pts. Volume resets on the 1st, 12:00 AM Pacific, and is net of cancelled sales. ${cancelNote}`;
 
   return (
@@ -1720,46 +1752,63 @@ function RowDivider() {
 }
 
 /** What a rep row needs to draw its Week day strip: the week's 7 ISO days,
- *  today (to dim days that haven't happened yet), and that row's merged
- *  per-day points record (key present ⇔ worked that day). */
-type DayStrip = { days: string[]; todayISO: string; pts: Record<string, number> };
+ *  today (to dim days that haven't happened yet), the row's merged per-day
+ *  points record (key present ⇔ worked that day), and its merged per-day
+ *  submitted/confirmed leads (daily_metrics — the Sub/Con column math). */
+type DayStrip = {
+  days: string[];
+  todayISO: string;
+  pts: Record<string, number>;
+  leads: Record<string, { s: number; c: number }>;
+};
 
 const DAY_STRIP_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
-/** Week tab: Mon–Sat chips (Sun joins only when worked) under a rep's row —
- *  each day's points, a "—" for a day with no field activity, dimmed dots
- *  for days still ahead. The glance that separates "worked two days" from
- *  "bad week" (owner ask 2026-12-07). */
-function WeekDayStrip({ days, todayISO, pts }: DayStrip) {
+/** Week tab: Mon–Sat chips (Sun joins only when it has activity) under a
+ *  rep's row — each day reads submitted/confirmed ("4/3" = turned in 4, 3
+ *  held up; owner ask 2026-12-08), a "—" for a day with no activity, dimmed
+ *  dots for days still ahead. The glance that separates "worked two days"
+ *  from "bad week" (owner ask 2026-12-07). Points stay in the tooltip. */
+function WeekDayStrip({ days, todayISO, pts, leads }: DayStrip) {
   const md = (iso: string) => `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))}`;
   return (
     <div className="mt-1.5 flex items-center gap-1 pl-7">
       {days.map((iso, i) => {
+        // Worked = field activity (daily_logs) or actioned leads (pipeline).
+        const worked = iso in pts || iso in leads;
         // Sunday is off-schedule — show it only when it actually has work.
-        if (i === 6 && !(iso in pts)) return null;
-        const worked = iso in pts;
+        if (i === 6 && !worked) return null;
         const future = iso > todayISO;
-        const p = pts[iso] ?? 0;
+        const s = leads[iso]?.s ?? 0;
+        const c = leads[iso]?.c ?? 0;
         return (
           <span
             key={iso}
             title={`${DAY_STRIP_LABELS[i]} ${md(iso)} — ${
-              worked ? `${p} pts` : future ? "hasn't happened yet" : "did not work"
+              worked
+                ? `${s} submitted / ${c} confirmed · ${pts[iso] ?? 0} pts`
+                : future
+                  ? "hasn't happened yet"
+                  : "did not work"
             }`}
-            className={`inline-flex w-10 flex-col items-center rounded border px-1 py-0.5 ${
+            className={`inline-flex min-w-10 flex-col items-center rounded border px-1 py-0.5 ${
               worked ? "border-border bg-background/60" : "border-border/40"
             } ${future ? "opacity-40" : ""}`}
           >
             <span className="text-[8px] font-display uppercase tracking-widest text-muted-foreground">
               {DAY_STRIP_LABELS[i]}
             </span>
-            <span
-              className={`text-xs font-display ${
-                worked ? metricClass(p, "neon") : "text-muted-foreground/40"
-              }`}
-            >
-              {worked ? p : future ? "·" : "—"}
-            </span>
+            {worked ? (
+              <span className="text-xs font-display">
+                <span className={metricClass(s, "neon")}>{s}</span>
+                <span className="text-muted-foreground/40">/</span>
+                <span className={metricClass(c, "victory")}>{c}</span>
+              </span>
+            ) : (
+              <span className="text-xs font-display text-muted-foreground/40">
+                {future ? "·" : "—"}
+              </span>
+            )}
           </span>
         );
       })}
@@ -2168,12 +2217,13 @@ function DispatchFleet({
   /** Approved absence kind for the viewed day (day-off system) — the row
    *  renders an EXCUSED chip instead of reading as a no-show. */
   excusedFor?: (r: FunnelRow) => string | null;
-  /** Week tab only: the week's days + per-rep day-points lookup for the
-   *  under-row strip; null on Day/Month. */
+  /** Week tab only: the week's days + per-rep day-points and day-leads
+   *  lookups for the under-row strip; null on Day/Month. */
   weekStrip?: {
     days: string[];
     todayISO: string;
     ptsFor: (ids: string[]) => Record<string, number>;
+    leadsFor: (ids: string[]) => Record<string, { s: number; c: number }>;
   } | null;
 }) {
   const { office: activeOffice, matches } = useOfficeFilter();
@@ -2388,6 +2438,7 @@ function DispatchFleet({
                                   days: weekStrip.days,
                                   todayISO: weekStrip.todayISO,
                                   pts: weekStrip.ptsFor(r.g.ids),
+                                  leads: weekStrip.leadsFor(r.g.ids),
                                 }
                               }
                             />
@@ -2439,6 +2490,7 @@ function DispatchFleet({
                       days: weekStrip.days,
                       todayISO: weekStrip.todayISO,
                       pts: weekStrip.ptsFor(r.g.ids),
+                      leads: weekStrip.leadsFor(r.g.ids),
                     }
                   }
                 />
