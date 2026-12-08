@@ -26,12 +26,16 @@ import { Route as AuthenticatedLearnRouteImport } from './routes/_authenticated/
 import { Route as AuthenticatedLogRouteImport } from './routes/_authenticated/log'
 import { Route as AuthenticatedMissionRouteImport } from './routes/_authenticated/mission'
 import { Route as AuthenticatedMyTerritoryRouteImport } from './routes/_authenticated/my-territory'
+import { Route as AuthenticatedOfficeRouteImport } from './routes/_authenticated/office'
 import { Route as AuthenticatedPhonesRouteImport } from './routes/_authenticated/phones'
 import { Route as AuthenticatedPlaybookRouteImport } from './routes/_authenticated/playbook'
 import { Route as AuthenticatedReportsRouteImport } from './routes/_authenticated/reports'
+import { Route as AuthenticatedRoleCardsRouteImport } from './routes/_authenticated/role-cards'
 import { Route as AuthenticatedUsersRouteImport } from './routes/_authenticated/users'
+import { Route as ApiCallbackRouteImport } from './routes/api/callback'
 import { Route as AuthCallbackRouteImport } from './routes/auth_.callback'
 import { Route as AuthWelcomeRouteImport } from './routes/auth_.welcome'
+import { Route as CalledTokenRouteImport } from './routes/called.$token'
 import { Route as AuthenticatedCanvassersCanvasserIdRouteImport } from './routes/_authenticated/canvassers.$canvasserId'
 import { Route as AuthenticatedMyPurposeIndexRouteImport } from './routes/_authenticated/my-purpose.index'
 import { Route as AuthenticatedMyPurposeWorkshopRouteImport } from './routes/_authenticated/my-purpose.workshop'
@@ -135,6 +139,11 @@ const AuthenticatedMyTerritoryRoute =
     path: '/my-territory',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedOfficeRoute = AuthenticatedOfficeRouteImport.update({
+  id: '/office',
+  path: '/office',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedPhonesRoute = AuthenticatedPhonesRouteImport.update({
   id: '/phones',
   path: '/phones',
@@ -150,10 +159,20 @@ const AuthenticatedReportsRoute = AuthenticatedReportsRouteImport.update({
   path: '/reports',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedRoleCardsRoute = AuthenticatedRoleCardsRouteImport.update({
+  id: '/role-cards',
+  path: '/role-cards',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedUsersRoute = AuthenticatedUsersRouteImport.update({
   id: '/users',
   path: '/users',
   getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const ApiCallbackRoute = ApiCallbackRouteImport.update({
+  id: '/api/callback',
+  path: '/api/callback',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const AuthCallbackRoute = AuthCallbackRouteImport.update({
   id: '/auth_/callback',
@@ -163,6 +182,11 @@ const AuthCallbackRoute = AuthCallbackRouteImport.update({
 const AuthWelcomeRoute = AuthWelcomeRouteImport.update({
   id: '/auth_/welcome',
   path: '/auth/welcome',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CalledTokenRoute = CalledTokenRouteImport.update({
+  id: '/called/$token',
+  path: '/called/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AuthenticatedCanvassersCanvasserIdRoute =
@@ -257,12 +281,16 @@ export interface FileRoutesByFullPath {
   '/log': typeof AuthenticatedLogRoute
   '/mission': typeof AuthenticatedMissionRoute
   '/my-territory': typeof AuthenticatedMyTerritoryRoute
+  '/office': typeof AuthenticatedOfficeRoute
   '/phones': typeof AuthenticatedPhonesRoute
   '/playbook': typeof AuthenticatedPlaybookRoute
   '/reports': typeof AuthenticatedReportsRoute
+  '/role-cards': typeof AuthenticatedRoleCardsRoute
   '/users': typeof AuthenticatedUsersRoute
+  '/api/callback': typeof ApiCallbackRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/auth/welcome': typeof AuthWelcomeRoute
+  '/called/$token': typeof CalledTokenRoute
   '/canvassers/$canvasserId': typeof AuthenticatedCanvassersCanvasserIdRouteWithChildren
   '/my-purpose/workshop': typeof AuthenticatedMyPurposeWorkshopRoute
   '/purpose-leadership/$userId': typeof AuthenticatedPurposeLeadershipUserIdRoute
@@ -294,12 +322,16 @@ export interface FileRoutesByTo {
   '/log': typeof AuthenticatedLogRoute
   '/mission': typeof AuthenticatedMissionRoute
   '/my-territory': typeof AuthenticatedMyTerritoryRoute
+  '/office': typeof AuthenticatedOfficeRoute
   '/phones': typeof AuthenticatedPhonesRoute
   '/playbook': typeof AuthenticatedPlaybookRoute
   '/reports': typeof AuthenticatedReportsRoute
+  '/role-cards': typeof AuthenticatedRoleCardsRoute
   '/users': typeof AuthenticatedUsersRoute
+  '/api/callback': typeof ApiCallbackRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/auth/welcome': typeof AuthWelcomeRoute
+  '/called/$token': typeof CalledTokenRoute
   '/canvassers/$canvasserId': typeof AuthenticatedCanvassersCanvasserIdRouteWithChildren
   '/my-purpose/workshop': typeof AuthenticatedMyPurposeWorkshopRoute
   '/purpose-leadership/$userId': typeof AuthenticatedPurposeLeadershipUserIdRoute
@@ -333,12 +365,16 @@ export interface FileRoutesById {
   '/_authenticated/log': typeof AuthenticatedLogRoute
   '/_authenticated/mission': typeof AuthenticatedMissionRoute
   '/_authenticated/my-territory': typeof AuthenticatedMyTerritoryRoute
+  '/_authenticated/office': typeof AuthenticatedOfficeRoute
   '/_authenticated/phones': typeof AuthenticatedPhonesRoute
   '/_authenticated/playbook': typeof AuthenticatedPlaybookRoute
   '/_authenticated/reports': typeof AuthenticatedReportsRoute
+  '/_authenticated/role-cards': typeof AuthenticatedRoleCardsRoute
   '/_authenticated/users': typeof AuthenticatedUsersRoute
+  '/api/callback': typeof ApiCallbackRoute
   '/auth_/callback': typeof AuthCallbackRoute
   '/auth_/welcome': typeof AuthWelcomeRoute
+  '/called/$token': typeof CalledTokenRoute
   '/_authenticated/canvassers/$canvasserId': typeof AuthenticatedCanvassersCanvasserIdRouteWithChildren
   '/_authenticated/my-purpose/workshop': typeof AuthenticatedMyPurposeWorkshopRoute
   '/_authenticated/purpose-leadership/$userId': typeof AuthenticatedPurposeLeadershipUserIdRoute
@@ -372,12 +408,16 @@ export interface FileRouteTypes {
     | '/log'
     | '/mission'
     | '/my-territory'
+    | '/office'
     | '/phones'
     | '/playbook'
     | '/reports'
+    | '/role-cards'
     | '/users'
+    | '/api/callback'
     | '/auth/callback'
     | '/auth/welcome'
+    | '/called/$token'
     | '/canvassers/$canvasserId'
     | '/my-purpose/workshop'
     | '/purpose-leadership/$userId'
@@ -409,12 +449,16 @@ export interface FileRouteTypes {
     | '/log'
     | '/mission'
     | '/my-territory'
+    | '/office'
     | '/phones'
     | '/playbook'
     | '/reports'
+    | '/role-cards'
     | '/users'
+    | '/api/callback'
     | '/auth/callback'
     | '/auth/welcome'
+    | '/called/$token'
     | '/canvassers/$canvasserId'
     | '/my-purpose/workshop'
     | '/purpose-leadership/$userId'
@@ -447,12 +491,16 @@ export interface FileRouteTypes {
     | '/_authenticated/log'
     | '/_authenticated/mission'
     | '/_authenticated/my-territory'
+    | '/_authenticated/office'
     | '/_authenticated/phones'
     | '/_authenticated/playbook'
     | '/_authenticated/reports'
+    | '/_authenticated/role-cards'
     | '/_authenticated/users'
+    | '/api/callback'
     | '/auth_/callback'
     | '/auth_/welcome'
+    | '/called/$token'
     | '/_authenticated/canvassers/$canvasserId'
     | '/_authenticated/my-purpose/workshop'
     | '/_authenticated/purpose-leadership/$userId'
@@ -473,8 +521,10 @@ export interface RootRouteChildren {
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
   AuthRoute: typeof AuthRoute
   LeadSubmittedRoute: typeof LeadSubmittedRoute
+  ApiCallbackRoute: typeof ApiCallbackRoute
   AuthCallbackRoute: typeof AuthCallbackRoute
   AuthWelcomeRoute: typeof AuthWelcomeRoute
+  CalledTokenRoute: typeof CalledTokenRoute
   ApiInternalCrownVanwarsRoute: typeof ApiInternalCrownVanwarsRoute
   ApiInternalGodDigestRoute: typeof ApiInternalGodDigestRoute
   ApiInternalReconcileBlockCardsRoute: typeof ApiInternalReconcileBlockCardsRoute
@@ -603,6 +653,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedMyTerritoryRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/office': {
+      id: '/_authenticated/office'
+      path: '/office'
+      fullPath: '/office'
+      preLoaderRoute: typeof AuthenticatedOfficeRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/phones': {
       id: '/_authenticated/phones'
       path: '/phones'
@@ -624,12 +681,26 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedReportsRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/role-cards': {
+      id: '/_authenticated/role-cards'
+      path: '/role-cards'
+      fullPath: '/role-cards'
+      preLoaderRoute: typeof AuthenticatedRoleCardsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/users': {
       id: '/_authenticated/users'
       path: '/users'
       fullPath: '/users'
       preLoaderRoute: typeof AuthenticatedUsersRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/api/callback': {
+      id: '/api/callback'
+      path: '/api/callback'
+      fullPath: '/api/callback'
+      preLoaderRoute: typeof ApiCallbackRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/auth_/callback': {
       id: '/auth_/callback'
@@ -643,6 +714,13 @@ declare module '@tanstack/react-router' {
       path: '/auth/welcome'
       fullPath: '/auth/welcome'
       preLoaderRoute: typeof AuthWelcomeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/called/$token': {
+      id: '/called/$token'
+      path: '/called/$token'
+      fullPath: '/called/$token'
+      preLoaderRoute: typeof CalledTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_authenticated/canvassers/$canvasserId': {
@@ -768,9 +846,11 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedLogRoute: typeof AuthenticatedLogRoute
   AuthenticatedMissionRoute: typeof AuthenticatedMissionRoute
   AuthenticatedMyTerritoryRoute: typeof AuthenticatedMyTerritoryRoute
+  AuthenticatedOfficeRoute: typeof AuthenticatedOfficeRoute
   AuthenticatedPhonesRoute: typeof AuthenticatedPhonesRoute
   AuthenticatedPlaybookRoute: typeof AuthenticatedPlaybookRoute
   AuthenticatedReportsRoute: typeof AuthenticatedReportsRoute
+  AuthenticatedRoleCardsRoute: typeof AuthenticatedRoleCardsRoute
   AuthenticatedUsersRoute: typeof AuthenticatedUsersRoute
   AuthenticatedCanvassersCanvasserIdRoute: typeof AuthenticatedCanvassersCanvasserIdRouteWithChildren
   AuthenticatedMyPurposeWorkshopRoute: typeof AuthenticatedMyPurposeWorkshopRoute
@@ -795,9 +875,11 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedLogRoute: AuthenticatedLogRoute,
   AuthenticatedMissionRoute: AuthenticatedMissionRoute,
   AuthenticatedMyTerritoryRoute: AuthenticatedMyTerritoryRoute,
+  AuthenticatedOfficeRoute: AuthenticatedOfficeRoute,
   AuthenticatedPhonesRoute: AuthenticatedPhonesRoute,
   AuthenticatedPlaybookRoute: AuthenticatedPlaybookRoute,
   AuthenticatedReportsRoute: AuthenticatedReportsRoute,
+  AuthenticatedRoleCardsRoute: AuthenticatedRoleCardsRoute,
   AuthenticatedUsersRoute: AuthenticatedUsersRoute,
   AuthenticatedCanvassersCanvasserIdRoute:
     AuthenticatedCanvassersCanvasserIdRouteWithChildren,
@@ -819,8 +901,10 @@ const rootRouteChildren: RootRouteChildren = {
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
   AuthRoute: AuthRoute,
   LeadSubmittedRoute: LeadSubmittedRoute,
+  ApiCallbackRoute: ApiCallbackRoute,
   AuthCallbackRoute: AuthCallbackRoute,
   AuthWelcomeRoute: AuthWelcomeRoute,
+  CalledTokenRoute: CalledTokenRoute,
   ApiInternalCrownVanwarsRoute: ApiInternalCrownVanwarsRoute,
   ApiInternalGodDigestRoute: ApiInternalGodDigestRoute,
   ApiInternalReconcileBlockCardsRoute: ApiInternalReconcileBlockCardsRoute,

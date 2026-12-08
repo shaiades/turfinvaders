@@ -16,6 +16,7 @@ import {
 } from "@/lib/pay";
 import { resolveAvgCommission } from "@/lib/funnel";
 import { useFunnelRates } from "@/hooks/useFunnelRates";
+import { useSixtyDaySelfMetrics } from "@/hooks/useSelfMetrics";
 import { useMyEarnings } from "@/hooks/useMyEarnings";
 import { useCanvasserProfile } from "@/hooks/useCanvasserProfile";
 import {
@@ -95,6 +96,11 @@ export function useCanvasserStats(userId: string) {
   const earnings = useMyEarnings(userId);
   const logsQuery = useSixtyDayLogs(userId);
   const todayQuery = useTodayLogs(userId);
+  // Confirmed leads live in daily_metrics (office pipeline) —
+  // daily_logs.confirmed_leads is a dead column nothing writes, which is why
+  // the Stats funnel's Leads bar read 0 for everyone. Shared query key with
+  // useFunnelRates, so this adds no extra fetch.
+  const metricsQuery = useSixtyDaySelfMetrics(userId);
 
   const monthlyGoal = Number(profile.data?.monthly_goal ?? DEFAULT_MONTHLY_GOAL);
   const weeklyGoal = Number(profile.data?.weekly_income_goal ?? DEFAULT_WEEKLY_GOAL);
@@ -160,6 +166,14 @@ export function useCanvasserStats(userId: string) {
     const week = aggregate(allRows.filter((r) => r.log_date >= w && r.log_date <= wEnd));
     const month = aggregate(allRows.filter((r) => r.log_date >= m));
 
+    // Overlay the real confirm counts from daily_metrics (aggregate() summed
+    // the dead daily_logs column, i.e. zeros).
+    for (const row of metricsQuery.data ?? []) {
+      const c = row.leads_confirmed ?? 0;
+      if (row.metric_date >= w && row.metric_date <= wEnd) week.confirmed_leads += c;
+      if (row.metric_date >= m) month.confirmed_leads += c;
+    }
+
     // The fetched window is max(week, month) — bucket each figure explicitly.
     const sales = salesQuery.data ?? [];
     const mStartMs = Date.parse(laMidnightUtcISO(m));
@@ -173,14 +187,9 @@ export function useCanvasserStats(userId: string) {
 
     const weekPoints = weeklyPoints(week.demos_sits, week.sales);
     const weekHours = clockedQuery.data ?? 0;
-    // Rank rate-locks apply here too — the display estimate must never
-    // disagree with calc_weekly_paycheck. A reverted pay lock suspends the
-    // rank rate, so the rank is withheld from the tier math in that state.
-    const rankForRates =
-      profile.data?.pay_lock_status === "reverted" ? null : (profile.data?.current_rank ?? null);
-    const hourlyRate = payRateForPoints(weekPoints, rankForRates);
+    const hourlyRate = payRateForPoints(weekPoints);
     const weekBase = weekHours * hourlyRate;
-    const weekCommissionRate = commissionRateForPoints(weekPoints, rankForRates);
+    const weekCommissionRate = commissionRateForPoints(weekPoints);
     const weekCommission = weekRevenue * weekCommissionRate;
     // Month-level projection uses the base rate — the real per-week rate comes from the RPC.
     const monthCommission = monthRevenue * COMMISSION_BASE;
@@ -203,7 +212,7 @@ export function useCanvasserStats(userId: string) {
           ? personalAgg.people_talked_to / personalAgg.doors_knocked
           : null,
     };
-  }, [logsQuery.data, salesQuery.data, clockedQuery.data, profile.data]);
+  }, [logsQuery.data, metricsQuery.data, salesQuery.data, clockedQuery.data]);
 
   // Talk-per-door: personal 60d history when it's driving the rates,
   // industry-typical ~27% otherwise (talks aren't in the company baseline).
@@ -215,8 +224,8 @@ export function useCanvasserStats(userId: string) {
   // Live whole-day totals across office rows — updates per pin drop.
   const today = sumLogCounters(todayQuery.data);
 
-  // Pay-engine truth (base + commission + sit/monster bonuses, rank locks
-  // honored); the client estimate only bridges the loading gap.
+  // Pay-engine truth (base + commission); the client estimate only bridges
+  // the loading gap.
   const weeklyPay = earnings.weekPaycheck?.total_pay ?? derived.weekBase + derived.weekCommission;
 
   const lpd =

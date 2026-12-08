@@ -138,6 +138,11 @@ export async function computeDispatchProduction(data: DispatchWindow) {
     ]);
 
     const points: Record<string, number> = {};
+    // Per-day base points per canvasser — a key EXISTS for every day the
+    // person worked (any daily_logs activity), even at 0 pts, so the Week
+    // board can tell "worked, scored nothing" from "didn't work" (owner ask
+    // 2026-12-07: don't yell at the guy who only worked two days).
+    const dayPoints: Record<string, Record<string, number>> = {};
     const results: Record<string, DispatchResults> = {};
     // Days with door work in the window (distinct log_date with doors > 0)
     // — the denominator for the coaching flag's doors/day (Phase 2 §4).
@@ -186,6 +191,27 @@ export async function computeDispatchProduction(data: DispatchWindow) {
         (activeDaySets[l.canvasser_id] ??= new Set()).add(l.log_date);
       }
       const pts = weeklyPoints(l.demos_sits ?? 0, l.sales ?? 0);
+      // "Worked that day" = the log row carries ANY field activity — door
+      // work, leads, or lead results — mirroring hasProduction on the board.
+      const dayActivity =
+        pts +
+        (l.doors_knocked ?? 0) +
+        (l.people_talked_to ?? 0) +
+        (l.not_home ?? 0) +
+        (l.not_interested ?? 0) +
+        (l.renters ?? 0) +
+        (l.leads_called_in ?? 0) +
+        (l.demos_sits ?? 0) +
+        (l.no_demo ?? 0) +
+        (l.future_leads ?? 0) +
+        (l.ctc ?? 0) +
+        (l.non_core ?? 0) +
+        (l.one_legs ?? 0) +
+        (l.unmarked ?? 0);
+      if (l.log_date && dayActivity > 0) {
+        const dp = (dayPoints[l.canvasser_id] ??= {});
+        dp[l.log_date] = (dp[l.log_date] ?? 0) + pts;
+      }
       if (pts > 0) {
         points[l.canvasser_id] = (points[l.canvasser_id] ?? 0) + pts;
         const po = (officePoints[office] ??= {});
@@ -428,8 +454,48 @@ export async function computeDispatchProduction(data: DispatchWindow) {
     const activeDays: Record<string, number> = {};
     for (const [cid, days] of Object.entries(activeDaySets)) activeDays[cid] = days.size;
 
+    // Arcade Score v2 (engagement audit 2026-11-03): when arcade_flags.score_v2
+    // is on, the server-granted canvasser_arcade_ledger IS the game-point axis
+    // (it already folds bounties and crits in at write time), replacing the
+    // legacy bounty+mystery sums client-side. FAIL-SOFT before the migration
+    // lands: flag reads false, the ladder keeps its legacy sums.
+    let scoreV2 = false;
+    const arcadePts: Record<string, number> = {};
+    try {
+      const flagR = await supabaseAdmin
+        .from("arcade_flags" as never)
+        .select("score_v2")
+        .eq("id", 1)
+        .maybeSingle();
+      scoreV2 = !!(flagR.data as { score_v2?: boolean } | null)?.score_v2;
+      if (scoreV2) {
+        const ledgerRows = await pageAll<{
+          id: string;
+          canvasser_id: string | null;
+          points: number | null;
+        }>(
+          (from, to) =>
+            supabaseAdmin
+              .from("canvasser_arcade_ledger" as never)
+              .select("id, canvasser_id, points")
+              .gte("day", data.log_start)
+              .lte("day", data.log_end)
+              .order("id", { ascending: true })
+              .range(from, to) as never,
+          (r) => String(r.id),
+        );
+        for (const l of ledgerRows) {
+          if (!l.canvasser_id) continue;
+          arcadePts[l.canvasser_id] = (arcadePts[l.canvasser_id] ?? 0) + Number(l.points ?? 0);
+        }
+      }
+    } catch {
+      scoreV2 = false; /* the score layer must never break the board */
+    }
+
     return {
       points,
+      dayPoints,
       volume,
       results,
       cancels,
@@ -445,6 +511,8 @@ export async function computeDispatchProduction(data: DispatchWindow) {
       bountyPts,
       dojoPts,
       dropPts,
+      scoreV2,
+      arcadePts,
       activeDays,
     };
   }

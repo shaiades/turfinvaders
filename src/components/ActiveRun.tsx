@@ -4,6 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { requiresGratitudeGate } from "@/lib/roles";
 import { assigneeColor } from "@/lib/assignee-colors";
+import { isOldArea } from "@/lib/turf-age";
 import {
   getMondayFormUrlWithPrefill,
   isLeadCloseV2Enabled,
@@ -34,6 +35,7 @@ import { HouseResultSheet } from "@/components/HouseResultSheet";
 import { FieldStandingsSheet } from "@/components/FieldStandingsSheet";
 import { DoorScriptSheet } from "@/components/DoorScriptSheet";
 import { RebuttalCard } from "@/components/RebuttalCard";
+import { activeJobRingAt, useActiveJobs } from "@/components/ActiveJobs";
 import { prefetchTurfHouses, type OsmHouse } from "@/components/HouseBubbles";
 import { ArcadePanel } from "@/components/arcade";
 import { toast } from "sonner";
@@ -163,6 +165,7 @@ type TurfRow = {
   polygon_coordinates: LatLng[];
   assigned_user_id: string | null;
   assigned_at: string | null;
+  created_at: string;
   assignee: { display_name: string | null } | null;
 };
 
@@ -225,9 +228,25 @@ export function ActiveRun({
   const [standingsOpen, setStandingsOpen] = useState(false);
   // The door script, one tap from the map (Phase 2 §1).
   const [scriptOpen, setScriptOpen] = useState(false);
-  // 3-second rebuttal card after a tagged objection (Phase 2 §2). seq bumps
+  // Rebuttal card after a tagged objection (Phase 2 §2). seq bumps
   // per showing so a repeat of the same objection re-arms the timer.
   const [rebuttal, setRebuttal] = useState<{ seq: number; objection: string } | null>(null);
+
+  // Door-script hook (owner ask 2026-11-04): a pin dropped inside an active
+  // job's half-mile ring earns a one-line tip — the line is TRUE there.
+  // Outside every ring, nothing. Throttled per device so a rep working the
+  // 10 doors around a job reads it once, not ten times.
+  const activeJobsQuery = useActiveJobs();
+  const lastJobTipRef = useRef(0);
+  const maybeJobSiteTip = (ll: { lat: number; lng: number }) => {
+    const now = Date.now();
+    if (now - lastJobTipRef.current < 10 * 60_000) return;
+    if (!activeJobRingAt(ll, activeJobsQuery.data)) return;
+    lastJobTipRef.current = now;
+    toast("💬 True here: “We're working on a home a few streets over this week.”", {
+      duration: 5000,
+    });
+  };
 
   // Talk combo (Phase 4 §4): consecutive CONVERSATION results — the same pin
   // types the bump trigger counts as people_talked_to (talked_to, renter,
@@ -316,7 +335,7 @@ export function ActiveRun({
     queryKey: ["turfs", user?.id, role],
     queryFn: async () => {
       let q = supabase.from("turfs").select(
-        `id, name, color, polygon_coordinates, assigned_user_id, assigned_at,
+        `id, name, color, polygon_coordinates, assigned_user_id, assigned_at, created_at,
            assignee:profiles!turfs_assigned_user_id_fkey(display_name)`,
       );
       if (!isCaptain) q = q.eq("assigned_user_id", user!.id);
@@ -389,6 +408,10 @@ export function ActiveRun({
             ? (t.assignee?.display_name ?? "Assigned")
             : "Unassigned"
           : t.name?.trim() || "Your turf",
+        // Captain map only: month-stale areas hide behind NeonMap's clock
+        // toggle. A canvasser's own turf never hides — stale or not, it's
+        // the ground their pins and turf-lock live on.
+        old: isCaptain ? isOldArea(t) : undefined,
       })),
     [turfsQuery.data, isCaptain],
   );
@@ -399,9 +422,14 @@ export function ActiveRun({
   const lockPolygons = useMemo(
     () =>
       (turfsQuery.data ?? [])
+        // Captains: the fit frame tracks what the map shows by default —
+        // framing month-old hidden areas re-zoomed the view out to every
+        // turf ever drawn. Canvassers keep every assigned ring (lock +
+        // house prefetch must cover stale-but-live assignments).
+        .filter((t) => !isCaptain || !isOldArea(t))
         .map((t) => (t.polygon_coordinates ?? []) as LatLng[])
         .filter((p) => p.length >= 3),
-    [turfsQuery.data],
+    [turfsQuery.data, isCaptain],
   );
 
   // Preload the day's houses over morning WiFi/parking-lot signal, into the
@@ -632,7 +660,7 @@ export function ActiveRun({
                     }
                     return;
                   }
-                  pins.guardedMapDrop(ll, active);
+                  if (pins.guardedMapDrop(ll, active)) maybeJobSiteTip(ll);
                   registerResult(active);
                 },
                 armed: armedResult
@@ -938,7 +966,9 @@ export function ActiveRun({
             openLead(houseLeadAddress(h), { kind: "house", lat: h.lat, lng: h.lng });
             return;
           }
-          pins.guardedMapDrop({ lat: h.lat, lng: h.lng }, pin_type, objection);
+          if (pins.guardedMapDrop({ lat: h.lat, lng: h.lng }, pin_type, objection)) {
+            maybeJobSiteTip({ lat: h.lat, lng: h.lng });
+          }
           registerResult(pin_type);
           if (objection) setRebuttal((r) => ({ seq: (r?.seq ?? 0) + 1, objection }));
         }}

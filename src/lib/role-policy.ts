@@ -9,7 +9,11 @@
  *  confirmation staff, added 2026-09-09 for Cynthia) sits just above
  *  canvasser so the title wins the label when both are held — but it is a
  *  TITLE, not a tier: privilegeRole() collapses it to canvasser everywhere
- *  permissions or experience are decided. */
+ *  permissions or experience are decided. office / production / receptionist
+ *  (added 2026-11-23/24 for the Office Portal) are NOT office_staff
+ *  ("Manager"): they are one worker tier — identical behavior, different
+ *  titles (owner ask 2026-11-23) — whose whole app is /office: clock in/out,
+ *  lunch, time off. Gate on OFFICE_WORKER_ROLES, never on === "office". */
 export const APP_ROLES = [
   "owner",
   "office_staff",
@@ -17,10 +21,34 @@ export const APP_ROLES = [
   "hr",
   "bookkeeper",
   "sales_rep",
+  "production_manager",
+  "office",
+  "production",
+  "receptionist",
   "confirmer",
   "canvasser",
 ] as const;
 export type AppRole = (typeof APP_ROLES)[number];
+
+/** The office-worker tier: one behavior (Office Portal, 8 PM auto-close,
+ *  named time-off approvers), four titles. production_manager (Austin —
+ *  owner ask 2026-11-24) punches and requests time off like the rest of the
+ *  tier, and ADDITIONALLY gets the portal's Production tab: read production
+ *  staff's time cards, approve their time off, record their sick days. The
+ *  role is owner-granted only (not in MANAGER_GRANTABLE_ROLES, like hr).
+ *  Mirrors public.is_office_worker() in SQL and the notify-day-off audience
+ *  branch — change them together. */
+export const OFFICE_WORKER_ROLES: readonly AppRole[] = [
+  "office",
+  "production",
+  "receptionist",
+  "production_manager",
+] as const;
+
+export function isOfficeWorkerRole(role: AppRole | string | null | undefined): boolean {
+  if (!role) return false;
+  return (OFFICE_WORKER_ROLES as readonly string[]).includes(role);
+}
 
 export function isAppRole(v: unknown): v is AppRole {
   return (APP_ROLES as readonly unknown[]).includes(v);
@@ -72,6 +100,10 @@ export const VAN_EXEMPT_ROLES: readonly AppRole[] = [
   "hr",
   "bookkeeper",
   "sales_rep",
+  "office",
+  "production",
+  "receptionist",
+  "production_manager",
 ] as const;
 
 export function isVanExemptRole(role: AppRole | string | null | undefined): boolean {
@@ -145,15 +177,19 @@ export function requiresGratitudeGate(role: AppRole | string | null | undefined)
 }
 
 /** Blocking profile-photo gate (owner directive 2026-10-06, narrowed the same
- *  day: "don't request photos from anyone other than canvassers"). CANVASSERS
- *  ONLY — confirmers collapse in via privilegeRole (exact canvasser
- *  experience). Nobody else is ever asked for a photo: sales reps already have
- *  theirs (Monday-sourced rep_photos the owner wants kept as-is — a selfie
- *  must never replace one), captains and office_staff "Managers" are not
- *  canvassers, the owner administers the gate, and the bookkeeper is pure
- *  back-office. Replaces FIGHTER_SELFIE_ROLES (2026-10-05), which also asked
- *  captains and Managers — don't re-widen this without an owner decision. */
-export const PROFILE_PHOTO_ROLES: readonly AppRole[] = ["canvasser"] as const;
+ *  day: "don't request photos from anyone other than canvassers"). Canvassers
+ *  (confirmers collapse in via privilegeRole) PLUS the office-worker tier
+ *  (owner decision 2026-11-24: "make sure all the office staff has their
+ *  avatar on the clock to see"— their avatar shows on the Time Clock card).
+ *  Nobody else is ever asked for a photo: sales reps already have theirs
+ *  (Monday-sourced rep_photos the owner wants kept as-is — a selfie must
+ *  never replace one), captains and office_staff "Managers" are not asked,
+ *  the owner administers the gate, and the bookkeeper is pure back-office.
+ *  Don't re-widen this without an owner decision. */
+export const PROFILE_PHOTO_ROLES: readonly AppRole[] = [
+  "canvasser",
+  ...OFFICE_WORKER_ROLES,
+] as const;
 
 export function requiresProfilePhoto(role: AppRole | string | null | undefined): boolean {
   const r = privilegeRole(role);
@@ -178,6 +214,9 @@ export const LIMITED_CREATABLE_ROLES: readonly AppRole[] = ["canvasser", "sales_
 export const MANAGER_GRANTABLE_ROLES: readonly AppRole[] = [
   "captain",
   "sales_rep",
+  "office",
+  "production",
+  "receptionist",
   "confirmer",
   "canvasser",
 ] as const;
@@ -237,6 +276,10 @@ export const ROLE_LABEL: Record<AppRole, string> = {
   hr: "HR",
   bookkeeper: "Bookkeeper",
   sales_rep: "Sales Rep",
+  office: "Office",
+  production_manager: "Production Manager",
+  production: "Production",
+  receptionist: "Receptionist",
   confirmer: "Confirmer",
   canvasser: "Canvasser",
 };
@@ -248,6 +291,10 @@ export const ROLE_TONE: Record<AppRole, string> = {
   hr: "text-turf-pink border-turf-pink/40",
   bookkeeper: "text-victory/70 border-victory/30",
   sales_rep: "text-warning border-warning/40",
+  office: "text-turf-cyan/80 border-turf-cyan/30",
+  production_manager: "text-turf-cyan border-turf-cyan/50",
+  production: "text-turf-cyan/80 border-turf-cyan/30",
+  receptionist: "text-turf-cyan/80 border-turf-cyan/30",
   confirmer: "text-turf-cyan border-turf-cyan/40",
   canvasser: "text-muted-foreground border-border",
 };

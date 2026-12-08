@@ -483,7 +483,7 @@ export function TeamBadge({ name, color }: { name: string; color: string }) {
  * Card layout convention:
  *   Row 1  MobileCardHeader — identity left (truncates), ONE headline metric
  *          right (text-victory for money, text-neon for points/hours).
- *   Row 2  optional badges — flex flex-wrap gap-1.5 of RankPill/TeamBadge/etc.
+ *   Row 2  optional badges — flex flex-wrap gap-1.5 of TeamBadge/etc.
  *   Row 3  MobileStatGrid — remaining numerics in desktop-column order.
  *   Row 4  optional controls — full-width inputs stacked, then flex gap-2
  *          button row (flex-1 buttons).

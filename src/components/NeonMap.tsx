@@ -11,7 +11,16 @@ import {
 } from "react-leaflet";
 import L from "leaflet";
 import "leaflet-rotate";
-import { Info, LocateFixed, Maximize2, Minimize2, Navigation2, Pencil } from "lucide-react";
+import {
+  Hammer,
+  History,
+  Info,
+  LocateFixed,
+  Maximize2,
+  Minimize2,
+  Navigation2,
+  Pencil,
+} from "lucide-react";
 import { viewBounds } from "@/lib/map-bounds";
 import {
   resolveMapStatus,
@@ -25,6 +34,7 @@ import { ZipBordersLayer, ZIP_MIN_ZOOM, type ZipTint } from "@/components/ZipBor
 import { HouseBubblesLayer, HOUSE_MIN_ZOOM, type OsmHouse } from "@/components/HouseBubbles";
 import { houseAtPoint, snapTapToHouse } from "@/lib/house-cache";
 import { CustomerHomesLayer } from "@/components/CustomerHomes";
+import { ActiveJobsLayer } from "@/components/ActiveJobs";
 import { HouseAddressPopup } from "@/components/HouseAddressPopup";
 
 // Canonical copy lives in lib/pin-results (SSR-safe); re-exported here so map
@@ -45,6 +55,11 @@ export type Territory = {
   currentAssignee?: string | null;
   /** Past assignments newest-first, dates pre-formatted for the popup. */
   history?: Array<{ name: string; when: string }>;
+  /** Not touched in OLD_AREA_DAYS (lib/turf-age) — hidden by default so last
+   *  month's tagged areas stop burying today's map; the rail's clock toggle
+   *  brings them back. Only captain/manager screens set this: a canvasser's
+   *  own turf stays visible however stale its assignment. */
+  old?: boolean;
 };
 
 export type FieldPin = {
@@ -1029,7 +1044,7 @@ function FreehandCapture({
 }
 
 function NeonMapInner({
-  territories,
+  territories: allTerritories,
   pins = [],
   houses = [],
   me,
@@ -1042,6 +1057,7 @@ function NeonMapInner({
   onViewChange,
   fitPolygons,
   onTerritoryClick,
+  onTerritoryHistory,
   onHistoricalAssign,
   onHistoricalDelete,
   onPinClick,
@@ -1079,6 +1095,10 @@ function NeonMapInner({
    *  re-frame on reassignment. Framing only — movement stays free. */
   fitPolygons?: LatLng[][];
   onTerritoryClick?: (id: string) => void;
+  /** Popup-mode secondary action: opens the full assignment-history view for
+   *  a live turf (the sheet with its history expanded) — the popup's own
+   *  "Earlier" list caps at a few rows. */
+  onTerritoryHistory?: (id: string) => void;
   /** Admin-only popup actions for `repcard:` historical-coverage rings:
    *  promote into a live turf / delete the ring. Omitted (captains, canvasser
    *  maps) the popup keeps its read-only explainer. */
@@ -1152,6 +1172,60 @@ function NeonMapInner({
       return !on;
     });
   }
+
+  // Month-old tagged areas hide by DEFAULT (owner ask 2026-10-29: last
+  // month's areas buried the map — couldn't draw new turf or read sales).
+  // Preference sticks per device, ZIP-toggle style; the flagging itself is
+  // the owning screen's call (Territory.old), so canvasser maps — which
+  // never set the flag — are untouched.
+  const [oldOn, setOldOn] = useState(() => {
+    try {
+      return typeof window !== "undefined" && localStorage.getItem("ti_show_old_areas") === "1";
+    } catch {
+      return false;
+    }
+  });
+  function toggleOldAreas() {
+    setOldOn((on) => {
+      try {
+        localStorage.setItem("ti_show_old_areas", on ? "0" : "1");
+      } catch {
+        /* preference just won't stick */
+      }
+      return !on;
+    });
+  }
+  const oldCount = useMemo(
+    () => allTerritories.reduce((n, t) => (t.old ? n + 1 : n), 0),
+    [allTerritories],
+  );
+
+  // Active Tidal jobs + half-mile rings, ON by default (owner ask
+  // 2026-11-04: "new toggle, on by default"); preference sticks per device,
+  // ZIP-toggle style.
+  const [jobsOn, setJobsOn] = useState(() => {
+    try {
+      return typeof window !== "undefined" && localStorage.getItem("ti_active_jobs") !== "0";
+    } catch {
+      return true;
+    }
+  });
+  function toggleJobs() {
+    setJobsOn((on) => {
+      try {
+        localStorage.setItem("ti_active_jobs", on ? "0" : "1");
+      } catch {
+        /* preference just won't stick */
+      }
+      return !on;
+    });
+  }
+  // Same name as the prop so every downstream memo (render set, labels,
+  // popups) sees one consistent, filtered world.
+  const territories = useMemo(
+    () => (oldOn || oldCount === 0 ? allTerritories : allTerritories.filter((t) => !t.old)),
+    [allTerritories, oldOn, oldCount],
+  );
 
   // House-info tool (owner ask 2026-09-28, RepCard parity): armed, EVERY map
   // tap answers "what's this house?" — the result sheet with its address —
@@ -1583,6 +1657,9 @@ function NeonMapInner({
             over, and unmounting (not just inerting) also keeps a badge tap
             from eating polygon vertices. */}
           {!drawingNow && <CustomerHomesLayer tappable />}
+          {/* Active jobs + rings share the customer layer's mid-draw rule:
+            DOM badges unmount while a stroke is being drawn. */}
+          {!drawingNow && <ActiveJobsLayer enabled={jobsOn} />}
           {houseBubbles && !drawingNow && (
             <HouseBubblesLayer
               enabled
@@ -1720,18 +1797,32 @@ function NeonMapInner({
                         </div>
                       )
                     ) : (
-                      <button
-                        type="button"
-                        className="nm-pop-btn"
-                        onClick={() => {
-                          // Close the on-map card before the sheet takes over, so
-                          // it isn't left open behind (and after) the sheet.
-                          mapRef.current?.closePopup();
-                          onTerritoryClick!(t.id);
-                        }}
-                      >
-                        Assign / edit →
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          className="nm-pop-btn"
+                          onClick={() => {
+                            // Close the on-map card before the sheet takes over, so
+                            // it isn't left open behind (and after) the sheet.
+                            mapRef.current?.closePopup();
+                            onTerritoryClick!(t.id);
+                          }}
+                        >
+                          Assign / edit →
+                        </button>
+                        {onTerritoryHistory && (
+                          <button
+                            type="button"
+                            className="nm-pop-btn nm-pop-btn-quiet"
+                            onClick={() => {
+                              mapRef.current?.closePopup();
+                              onTerritoryHistory(t.id);
+                            }}
+                          >
+                            Assignment history →
+                          </button>
+                        )}
+                      </>
                     )}
                   </Popup>
                 )}
@@ -2117,6 +2208,61 @@ function NeonMapInner({
           >
             ZIP
           </button>
+          {/* Active Tidal jobs + half-mile rings — on by default; tap to
+              declutter when working outside every ring. */}
+          <button
+            type="button"
+            aria-label={jobsOn ? "Hide active Tidal jobs" : "Show active Tidal jobs"}
+            aria-pressed={jobsOn}
+            title={`Active jobs ${jobsOn ? "on" : "off"} — Tidal homes in progress this week`}
+            onClick={toggleJobs}
+            className="flex h-11 w-11 items-center justify-center rounded-full border bg-surface/90 backdrop-blur"
+            style={
+              jobsOn
+                ? {
+                    color: "#66ccff",
+                    borderColor: "#66ccff99",
+                    boxShadow: "0 0 10px -2px #66ccff",
+                  }
+                : { color: "var(--muted-foreground)", borderColor: "var(--border)" }
+            }
+          >
+            <Hammer className="h-5 w-5" />
+          </button>
+          {/* Old tagged areas (30d+) — hidden by default; tap to overlay
+              them for history checks. Only mounts when some exist. */}
+          {oldCount > 0 && (
+            <button
+              type="button"
+              aria-label={
+                oldOn
+                  ? `Hide ${oldCount} area${oldCount === 1 ? "" : "s"} older than 30 days`
+                  : `Show ${oldCount} area${oldCount === 1 ? "" : "s"} older than 30 days`
+              }
+              aria-pressed={oldOn}
+              title={`Old areas (30d+) ${oldOn ? "shown" : "hidden"} — ${oldCount} on this map`}
+              onClick={toggleOldAreas}
+              className="relative flex h-11 w-11 items-center justify-center rounded-full border bg-surface/90 backdrop-blur"
+              style={
+                oldOn
+                  ? {
+                      color: "#ffd60a",
+                      borderColor: "#ffd60a99",
+                      boxShadow: "0 0 10px -2px #ffd60a",
+                    }
+                  : { color: "var(--muted-foreground)", borderColor: "var(--border)" }
+              }
+            >
+              <History className="h-5 w-5" />
+              <span
+                aria-hidden
+                className="absolute -top-1 -right-1 rounded-full bg-surface px-1 text-[10px] font-bold leading-4 border"
+                style={{ borderColor: "inherit", color: "inherit" }}
+              >
+                {oldCount > 99 ? "99+" : oldCount}
+              </span>
+            </button>
+          )}
           {/* Recenter on my location — and re-arm follow-my-dot after a browse */}
           {me && !drawingNow && (
             <button

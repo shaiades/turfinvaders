@@ -409,6 +409,29 @@ function FleetDispatchInner({
     () => new Map(Object.entries(production.data?.points ?? {})),
     [production.data],
   );
+  // Per-day points per canvasser (key present ⇔ worked that day). ?? {}:
+  // production payloads cached before dayPoints shipped lack the field.
+  const dayPointsByUser = useMemo(
+    () => new Map<string, Record<string, number>>(Object.entries(production.data?.dayPoints ?? {})),
+    [production.data],
+  );
+  // Week tab only: the Mon–Sun strip under each rep — which days they worked
+  // and what they scored each day (owner ask 2026-12-07, so a two-day week
+  // reads as two days, not a bad full week).
+  const weekStrip = useMemo(() => {
+    if (tab !== "week") return null;
+    const days = Array.from({ length: 7 }, (_, i) => addDaysISO(week.weekStartISO, i));
+    const ptsFor = (ids: string[]) => {
+      const merged: Record<string, number> = {};
+      for (const id of ids) {
+        const rec = dayPointsByUser.get(id);
+        if (!rec) continue;
+        for (const [d, p] of Object.entries(rec)) merged[d] = (merged[d] ?? 0) + p;
+      }
+      return merged;
+    };
+    return { days, todayISO: today, ptsFor };
+  }, [tab, week.weekStartISO, dayPointsByUser, today]);
   const volumeByUser = useMemo(
     () => new Map(Object.entries(production.data?.volume ?? {})),
     [production.data],
@@ -1108,7 +1131,7 @@ function FleetDispatchInner({
     tab === "day"
       ? `The day's roster is who CLOCKED IN that day — no punch and no production, no row, and days you weren't clocked in never count toward the suspension list. Every number shows the selected day. Funnel columns credit the day the lead was SUBMITTED — a confirm recorded Monday for a Friday lead updates Friday, so recent days keep filling in for a few days. Lead results, Sales, and Points credit each card's BLOCK day (the weekday it ran on the Block board). Volume is sale dollars confirmed that day, midnight to midnight Pacific, net of cancelled sales. ${cancelNote}`
       : tab === "week"
-        ? `Funnel counts credit each lead's submission day, so a just-closed week keeps filling in early the next week. Lead results credit each card's BLOCK day (the weekday it ran on the Block board), Mon–Sun of the selected week, Pacific time. Points: PM = 1 pt, Sale = 2 pts; BO/RS = 0. Volume runs Mon 12:00 AM → next Mon 12:00 AM Pacific, net of cancelled sales. ${cancelNote}`
+        ? `Funnel counts credit each lead's submission day, so a just-closed week keeps filling in early the next week. Lead results credit each card's BLOCK day (the weekday it ran on the Block board), Mon–Sun of the selected week, Pacific time. Points: PM = 1 pt, Sale = 2 pts; BO/RS = 0. The day strip under each rep shows that day's points — "—" means no field activity that day, so judge the week by the days actually worked. Volume runs Mon 12:00 AM → next Mon 12:00 AM Pacific, net of cancelled sales. ${cancelNote}`
         : `Every number covers the calendar month, Pacific time — funnel counts on each lead's submission day, lead results on each card's block day. Points: PM = 1 pt, Sale = 2 pts. Volume resets on the 1st, 12:00 AM Pacific, and is net of cancelled sales. ${cancelNote}`;
 
   return (
@@ -1405,6 +1428,7 @@ function FleetDispatchInner({
           focusTeamId={focusTeamId}
           fieldDateLabel={rangeDateLabel}
           leadsDateLabel={rangeDateLabel}
+          weekStrip={weekStrip}
         />
       )}
 
@@ -1695,6 +1719,54 @@ function RowDivider() {
   return <span className="h-4 w-px bg-border justify-self-center" aria-hidden />;
 }
 
+/** What a rep row needs to draw its Week day strip: the week's 7 ISO days,
+ *  today (to dim days that haven't happened yet), and that row's merged
+ *  per-day points record (key present ⇔ worked that day). */
+type DayStrip = { days: string[]; todayISO: string; pts: Record<string, number> };
+
+const DAY_STRIP_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+/** Week tab: Mon–Sat chips (Sun joins only when worked) under a rep's row —
+ *  each day's points, a "—" for a day with no field activity, dimmed dots
+ *  for days still ahead. The glance that separates "worked two days" from
+ *  "bad week" (owner ask 2026-12-07). */
+function WeekDayStrip({ days, todayISO, pts }: DayStrip) {
+  const md = (iso: string) => `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))}`;
+  return (
+    <div className="mt-1.5 flex items-center gap-1 pl-7">
+      {days.map((iso, i) => {
+        // Sunday is off-schedule — show it only when it actually has work.
+        if (i === 6 && !(iso in pts)) return null;
+        const worked = iso in pts;
+        const future = iso > todayISO;
+        const p = pts[iso] ?? 0;
+        return (
+          <span
+            key={iso}
+            title={`${DAY_STRIP_LABELS[i]} ${md(iso)} — ${
+              worked ? `${p} pts` : future ? "hasn't happened yet" : "did not work"
+            }`}
+            className={`inline-flex w-10 flex-col items-center rounded border px-1 py-0.5 ${
+              worked ? "border-border bg-background/60" : "border-border/40"
+            } ${future ? "opacity-40" : ""}`}
+          >
+            <span className="text-[8px] font-display uppercase tracking-widest text-muted-foreground">
+              {DAY_STRIP_LABELS[i]}
+            </span>
+            <span
+              className={`text-xs font-display ${
+                worked ? metricClass(p, "neon") : "text-muted-foreground/40"
+              }`}
+            >
+              {worked ? p : future ? "·" : "—"}
+            </span>
+          </span>
+        );
+      })}
+    </div>
+  );
+}
+
 /** Per-row roster controls shown to manager-tier viewers on both the
  *  dashboard board and the leaderboard. currentVanId null = the row sits in
  *  the unassigned pen (the menu reads "Assign Van…" and hides The Bench). */
@@ -1773,6 +1845,7 @@ function DispatchRow({
   clockState = null,
   dim = false,
   excused = null,
+  dayStrip = null,
 }: {
   r: FunnelRow;
   manage?: RowManage;
@@ -1784,6 +1857,8 @@ function DispatchRow({
   dim?: boolean;
   /** Approved absence kind for the viewed day — show EXCUSED, not no-show. */
   excused?: string | null;
+  /** Week tab: this row's per-day points strip; null on other tabs. */
+  dayStrip?: DayStrip | null;
 }) {
   const { realRole, user } = useAuth();
   const cartoons = useRepCartoons().data;
@@ -1798,169 +1873,172 @@ function DispatchRow({
   const name = r.g.display_name ?? "—";
   return (
     <div
-      className={`${rowGrid(gridManage || !!manage)} px-2 py-1.5 rounded border transition-colors duration-200 hover:border-neon/60 ${
+      className={`px-2 py-1.5 rounded border transition-colors duration-200 hover:border-neon/60 ${
         self ? "border-neon/50 bg-neon/10" : "border-border bg-surface"
       } ${dim ? "opacity-60" : ""}`}
     >
-      <span className="text-sm truncate flex items-center gap-1.5 min-w-0">
-        {clockState === "on" ? (
-          // Green beats the dim hollow dot: on a pinned past day a rep can be
-          // dim for THAT day yet on the clock right now — "working right now"
-          // is the mark the owner scans for, so it always shows.
-          <span
-            aria-label="On the clock"
-            title="On the clock right now"
-            className="h-2 w-2 shrink-0 rounded-full bg-[var(--victory)] shadow-[0_0_6px_var(--victory)]"
-          />
-        ) : dim ? (
-          <span
-            aria-label="Not clocked in"
-            title="No clock-in today — showing from production/field activity"
-            className="h-1.5 w-1.5 shrink-0 rounded-full border border-muted-foreground/60"
-          />
-        ) : (
-          clockState === "off" && (
+      <div className={rowGrid(gridManage || !!manage)}>
+        <span className="text-sm truncate flex items-center gap-1.5 min-w-0">
+          {clockState === "on" ? (
+            // Green beats the dim hollow dot: on a pinned past day a rep can be
+            // dim for THAT day yet on the clock right now — "working right now"
+            // is the mark the owner scans for, so it always shows.
             <span
-              aria-label="Clocked out"
-              title="Punched today · clocked out"
-              className="h-1.5 w-1.5 shrink-0 rounded-full bg-muted-foreground/50"
+              aria-label="On the clock"
+              title="On the clock right now"
+              className="h-2 w-2 shrink-0 rounded-full bg-[var(--victory)] shadow-[0_0_6px_var(--victory)]"
             />
-          )
-        )}
-        <span aria-hidden>{r.sub > 0 ? "🔥" : "🍩"}</span>
-        <RepAvatar
-          name={name}
-          cartoon={cartoonFor(cartoons, name)}
-          className="h-6 w-6"
-          textClassName="text-[9px]"
-          ring={self}
-        />
-        {profileId ? (
-          <>
-            <Link
-              to="/canvassers/$canvasserId"
-              params={{ canvasserId: profileId }}
-              className="truncate hover:text-neon hover:underline"
-            >
-              {name}
-            </Link>
-            {/* Straight to their live run (owner ask 2026-09-11: leadership —
+          ) : dim ? (
+            <span
+              aria-label="Not clocked in"
+              title="No clock-in today — showing from production/field activity"
+              className="h-1.5 w-1.5 shrink-0 rounded-full border border-muted-foreground/60"
+            />
+          ) : (
+            clockState === "off" && (
+              <span
+                aria-label="Clocked out"
+                title="Punched today · clocked out"
+                className="h-1.5 w-1.5 shrink-0 rounded-full bg-muted-foreground/50"
+              />
+            )
+          )}
+          <span aria-hidden>{r.sub > 0 ? "🔥" : "🍩"}</span>
+          <RepAvatar
+            name={name}
+            cartoon={cartoonFor(cartoons, name)}
+            className="h-6 w-6"
+            textClassName="text-[9px]"
+            ring={self}
+          />
+          {profileId ? (
+            <>
+              <Link
+                to="/canvassers/$canvasserId"
+                params={{ canvasserId: profileId }}
+                className="truncate hover:text-neon hover:underline"
+              >
+                {name}
+              </Link>
+              {/* Straight to their live run (owner ask 2026-09-11: leadership —
                 captains included — watches other people's active runs). */}
-            <Link
-              to="/canvassers/$canvasserId/field"
-              params={{ canvasserId: profileId }}
-              title={`Watch ${name}'s run live`}
-              aria-label={`Watch ${name}'s run live`}
-              className="shrink-0 text-muted-foreground hover:text-neon"
+              <Link
+                to="/canvassers/$canvasserId/field"
+                params={{ canvasserId: profileId }}
+                title={`Watch ${name}'s run live`}
+                aria-label={`Watch ${name}'s run live`}
+                className="shrink-0 text-muted-foreground hover:text-neon"
+              >
+                <Eye className="h-3.5 w-3.5" />
+              </Link>
+            </>
+          ) : (
+            <span className="truncate">{name}</span>
+          )}
+          {excused && clockState !== "on" && (
+            <span
+              title={`Recorded ${excused.replace("_", "-")} today`}
+              className={`shrink-0 text-[8px] font-display uppercase tracking-widest border rounded px-1 ${
+                excused === "no_show" || excused === "unexcused"
+                  ? "text-destructive border-destructive/40"
+                  : excused === "sick"
+                    ? "text-warning border-warning/40"
+                    : "text-victory border-victory/40"
+              }`}
             >
-              <Eye className="h-3.5 w-3.5" />
-            </Link>
-          </>
-        ) : (
-          <span className="truncate">{name}</span>
-        )}
-        {excused && clockState !== "on" && (
-          <span
-            title={`Recorded ${excused.replace("_", "-")} today`}
-            className={`shrink-0 text-[8px] font-display uppercase tracking-widest border rounded px-1 ${
-              excused === "no_show" || excused === "unexcused"
-                ? "text-destructive border-destructive/40"
-                : excused === "sick"
-                  ? "text-warning border-warning/40"
-                  : "text-victory border-victory/40"
-            }`}
-          >
-            {excused.replace("_", "-")}
-          </span>
-        )}
-        {r.g.role !== "canvasser" && !r.g.former && (
-          <span className="shrink-0 text-[9px] font-display uppercase tracking-widest px-1.5 py-0.5 rounded border border-accent/60 text-accent bg-accent/10">
-            {r.g.role === "manager" ? "Manager" : "Captain"}
-          </span>
-        )}
-        {r.g.vanLocked && !r.g.former && (
-          <span
-            title="Pinned in-app — Monday's Van column won't move them"
-            className="shrink-0 text-muted-foreground"
-          >
-            <Lock className="w-3 h-3" />
-          </span>
-        )}
-        {r.g.former && <FormerBadge />}
-      </span>
-      <DispatchStatCells s={r} />
-      {gridManage && !manage && <span />}
-      {manage && (
-        <span className="flex items-center justify-end gap-0.5">
-          <Select
-            value="current"
-            onValueChange={(val) => {
-              if (val === "current") return;
-              if (val === "__rename") return manage.onRename();
-              if (val === "__merge") return manage.onMerge();
-              if (val === "__lock") return manage.onToggleLock();
-              manage.onMove(val === "free" ? null : val);
-            }}
-          >
-            <SelectTrigger
-              disabled={manage.busy}
-              title="Move · Rename · Combine · Pin"
-              className="h-7 w-11 px-1.5 justify-center bg-background border-[color:var(--neon-blue)]/50 hover:border-[color:var(--neon-blue)]"
+              {excused.replace("_", "-")}
+            </span>
+          )}
+          {r.g.role !== "canvasser" && !r.g.former && (
+            <span className="shrink-0 text-[9px] font-display uppercase tracking-widest px-1.5 py-0.5 rounded border border-accent/60 text-accent bg-accent/10">
+              {r.g.role === "manager" ? "Manager" : "Captain"}
+            </span>
+          )}
+          {r.g.vanLocked && !r.g.former && (
+            <span
+              title="Pinned in-app — Monday's Van column won't move them"
+              className="shrink-0 text-muted-foreground"
             >
-              <ArrowRightLeft className="w-3.5 h-3.5" />
-            </SelectTrigger>
-            <SelectContent className="bg-background border-[color:var(--neon-blue)]/50">
-              <SelectItem value="current" disabled>
-                {manage.currentVanId ? "Move to…" : "Assign Van…"}
-              </SelectItem>
-              {manage.currentVanId && <SelectItem value="free">The Bench</SelectItem>}
-              {manage.vans.map((vn) => (
-                <SelectItem key={vn.id} value={vn.id} disabled={vn.id === manage.currentVanId}>
+              <Lock className="w-3 h-3" />
+            </span>
+          )}
+          {r.g.former && <FormerBadge />}
+        </span>
+        <DispatchStatCells s={r} />
+        {gridManage && !manage && <span />}
+        {manage && (
+          <span className="flex items-center justify-end gap-0.5">
+            <Select
+              value="current"
+              onValueChange={(val) => {
+                if (val === "current") return;
+                if (val === "__rename") return manage.onRename();
+                if (val === "__merge") return manage.onMerge();
+                if (val === "__lock") return manage.onToggleLock();
+                manage.onMove(val === "free" ? null : val);
+              }}
+            >
+              <SelectTrigger
+                disabled={manage.busy}
+                title="Move · Rename · Combine · Pin"
+                className="h-7 w-11 px-1.5 justify-center bg-background border-[color:var(--neon-blue)]/50 hover:border-[color:var(--neon-blue)]"
+              >
+                <ArrowRightLeft className="w-3.5 h-3.5" />
+              </SelectTrigger>
+              <SelectContent className="bg-background border-[color:var(--neon-blue)]/50">
+                <SelectItem value="current" disabled>
+                  {manage.currentVanId ? "Move to…" : "Assign Van…"}
+                </SelectItem>
+                {manage.currentVanId && <SelectItem value="free">The Bench</SelectItem>}
+                {manage.vans.map((vn) => (
+                  <SelectItem key={vn.id} value={vn.id} disabled={vn.id === manage.currentVanId}>
+                    <span className="inline-flex items-center gap-2">
+                      <span
+                        className="w-2 h-2 rounded-full"
+                        style={{ background: vn.color ?? "#888" }}
+                      />
+                      {vn.name}
+                    </span>
+                  </SelectItem>
+                ))}
+                <SelectSeparator />
+                <SelectItem value="__rename">
                   <span className="inline-flex items-center gap-2">
-                    <span
-                      className="w-2 h-2 rounded-full"
-                      style={{ background: vn.color ?? "#888" }}
-                    />
-                    {vn.name}
+                    <Pencil className="w-3.5 h-3.5" /> Rename…
                   </span>
                 </SelectItem>
-              ))}
-              <SelectSeparator />
-              <SelectItem value="__rename">
-                <span className="inline-flex items-center gap-2">
-                  <Pencil className="w-3.5 h-3.5" /> Rename…
-                </span>
-              </SelectItem>
-              <SelectItem value="__merge">
-                <span className="inline-flex items-center gap-2">
-                  <Merge className="w-3.5 h-3.5" /> Combine with another player…
-                </span>
-              </SelectItem>
-              <SelectItem value="__lock">
-                <span className="inline-flex items-center gap-2">
-                  {manage.locked ? (
-                    <>
-                      <LockOpen className="w-3.5 h-3.5" /> Unlock — Monday takes over
-                    </>
-                  ) : (
-                    <>
-                      <Lock className="w-3.5 h-3.5" /> Pin to van — block Monday
-                    </>
-                  )}
-                </span>
-              </SelectItem>
-            </SelectContent>
-          </Select>
-          <button
-            onClick={manage.onArchive}
-            disabled={manage.busy}
-            className="p-1 h-7 w-7 inline-flex items-center justify-center rounded hover:bg-muted text-muted-foreground hover:text-foreground disabled:opacity-50"
-            title="Remove from roster (keeps history)"
-          >
-            <Archive className="w-3.5 h-3.5" />
-          </button>
-        </span>
-      )}
+                <SelectItem value="__merge">
+                  <span className="inline-flex items-center gap-2">
+                    <Merge className="w-3.5 h-3.5" /> Combine with another player…
+                  </span>
+                </SelectItem>
+                <SelectItem value="__lock">
+                  <span className="inline-flex items-center gap-2">
+                    {manage.locked ? (
+                      <>
+                        <LockOpen className="w-3.5 h-3.5" /> Unlock — Monday takes over
+                      </>
+                    ) : (
+                      <>
+                        <Lock className="w-3.5 h-3.5" /> Pin to van — block Monday
+                      </>
+                    )}
+                  </span>
+                </SelectItem>
+              </SelectContent>
+            </Select>
+            <button
+              onClick={manage.onArchive}
+              disabled={manage.busy}
+              className="p-1 h-7 w-7 inline-flex items-center justify-center rounded hover:bg-muted text-muted-foreground hover:text-foreground disabled:opacity-50"
+              title="Remove from roster (keeps history)"
+            >
+              <Archive className="w-3.5 h-3.5" />
+            </button>
+          </span>
+        )}
+      </div>
+      {dayStrip && <WeekDayStrip {...dayStrip} />}
     </div>
   );
 }
@@ -2070,6 +2148,7 @@ function DispatchFleet({
   clockStateFor,
   isDim,
   excusedFor,
+  weekStrip = null,
 }: {
   rows: FunnelRow[];
   vans: Van[];
@@ -2089,6 +2168,13 @@ function DispatchFleet({
   /** Approved absence kind for the viewed day (day-off system) — the row
    *  renders an EXCUSED chip instead of reading as a no-show. */
   excusedFor?: (r: FunnelRow) => string | null;
+  /** Week tab only: the week's days + per-rep day-points lookup for the
+   *  under-row strip; null on Day/Month. */
+  weekStrip?: {
+    days: string[];
+    todayISO: string;
+    ptsFor: (ids: string[]) => Record<string, number>;
+  } | null;
 }) {
   const { office: activeOffice, matches } = useOfficeFilter();
   const { realRole } = useAuth();
@@ -2297,6 +2383,13 @@ function DispatchFleet({
                               clockState={clockStateFor?.(r.g.ids) ?? null}
                               dim={isDim?.(r) ?? false}
                               excused={excusedFor?.(r) ?? null}
+                              dayStrip={
+                                weekStrip && {
+                                  days: weekStrip.days,
+                                  todayISO: weekStrip.todayISO,
+                                  pts: weekStrip.ptsFor(r.g.ids),
+                                }
+                              }
                             />
                           ))}
                         </div>
@@ -2341,6 +2434,13 @@ function DispatchFleet({
                   clockState={clockStateFor?.(r.g.ids) ?? null}
                   dim={isDim?.(r) ?? false}
                   excused={excusedFor?.(r) ?? null}
+                  dayStrip={
+                    weekStrip && {
+                      days: weekStrip.days,
+                      todayISO: weekStrip.todayISO,
+                      pts: weekStrip.ptsFor(r.g.ids),
+                    }
+                  }
                 />
               ))}
             </div>

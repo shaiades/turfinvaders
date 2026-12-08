@@ -22,6 +22,8 @@ import { AccessRevokedScreen, useLiveAccessRevoked } from "@/components/AccessRe
 import { CanvasserHUD } from "@/components/CanvasserHUD";
 import { CrewBeacon } from "@/components/CrewBeacon";
 import { LeadConfirmedCelebration } from "@/components/LeadConfirmedCelebration";
+import { SoundPrimer } from "@/components/SoundPrimer";
+import { ArcadeMoments } from "@/components/ArcadeMoments";
 import { AppMenu } from "@/components/AppMenu";
 import { BackgroundMusic, MusicToggle } from "@/components/BackgroundMusic";
 import { ProfilePhotoGate } from "@/components/profile-photo/ProfilePhotoGate";
@@ -47,6 +49,7 @@ import {
   ROLE_LABEL,
   canUseViewAs,
   isManagerRole,
+  isOfficeWorkerRole,
   privilegeRole,
   requiresProfilePhoto,
 } from "@/lib/roles";
@@ -65,6 +68,8 @@ import {
   Sparkles,
   Swords,
   CalendarDays,
+  Clock,
+  Users,
   GraduationCap,
   CircleHelp,
   Compass,
@@ -130,6 +135,9 @@ const CANVASSER_ALLOWED = [
   "/learn",
   "/leaderboard",
   "/daily-wrap",
+  // Role Cards — the career ladder. Every field role may read every card
+  // (owner ask 2026-12-02); linked from the Learn page, not the tab bar.
+  "/role-cards",
   // A canvasser who deep-links into My Purpose must SEE the spec's "coming
   // later" message — this guard fires before the route could render it, so
   // the path has to be allowed through; the route shows the message.
@@ -141,7 +149,7 @@ const CANVASSER_ALLOWED = [
 // on this list UNCONDITIONALLY — gating it on the launch flag here would
 // race the flag query on a deep link and bounce a legitimate rep; the route
 // itself redirects pre-launch reps.
-const SALES_REP_ALLOWED = ["/close-kombat", "/my-purpose"];
+const SALES_REP_ALLOWED = ["/close-kombat", "/my-purpose", "/role-cards"];
 
 export function AppShell({ children }: { children: ReactNode }) {
   const { user, role, realRole, experienceRole, displayName, realDisplayName, accessRevoked } =
@@ -330,6 +338,15 @@ export function AppShell({ children }: { children: ReactNode }) {
     }
   }, [role, realRole, pathname, router]);
 
+  // Office guard: their whole app is the Office Portal (clock + time off).
+  useEffect(() => {
+    if (!isOfficeWorkerRole(role)) return;
+    const allowed = pathname === "/office" || pathname.startsWith("/office/");
+    if (!allowed) {
+      router.navigate({ to: "/office", search: { tab: "clock" }, replace: true });
+    }
+  }, [role, pathname, router]);
+
   const navItems: NavItem[] = (() => {
     // Signed in but role-less = the waiting room (Day 1 before an Owner
     // assigns a role). No tabs at all — the old fallthrough showed this
@@ -377,6 +394,28 @@ export function AppShell({ children }: { children: ReactNode }) {
       return [
         { to: "/reports", search: { tab: "exports" }, label: "Reports", icon: FileSpreadsheet },
         { to: "/reports", search: { tab: "payroll" }, label: "Payroll", icon: DollarSign },
+      ];
+    }
+    if (isOfficeWorkerRole(role)) {
+      // Office workers' two-tab app (owner ask 2026-11-23): the clock and
+      // their time-off requests — both on /office, same two-items-one-path
+      // pattern as the bookkeeper Reports/Payroll pair. Explicit branch so
+      // the leadership fallthrough never hands them the admin nav.
+      return [
+        { to: "/office", search: { tab: "clock" }, label: "Time Clock", icon: Clock },
+        { to: "/office", search: { tab: "timeoff" }, label: "Time Off", icon: CalendarDays },
+        // The production manager's console (Austin — owner ask 2026-11-24):
+        // production time cards, their time-off approvals, sick records.
+        ...(role === "production_manager"
+          ? [
+              {
+                to: "/office",
+                search: { tab: "team" },
+                label: "Production",
+                icon: Users,
+              } as NavItem,
+            ]
+          : []),
       ];
     }
     if (role === "hr") {
@@ -808,6 +847,14 @@ export function AppShell({ children }: { children: ReactNode }) {
       {user && (role === "canvasser" || role === "captain") && (
         <LeadConfirmedCelebration userId={user.id} />
       )}
+      {/* Arcade Score v2 moments (engagement audit Tier 2) — the app's second
+          and LAST fixed realtime channel (with LeadConfirmedCelebration):
+          every server point grant becomes sub-second FX. Dormant until the
+          canvasser_arcade_ledger tables exist + score_v2 triggers write. */}
+      {user && (role === "canvasser" || role === "captain") && <ArcadeMoments userId={user.id} />}
+      {/* One-time sound opt-in (engagement audit §1.5) — field tiers only;
+          renders nothing once answered. */}
+      {user && (role === "canvasser" || role === "captain") && <SoundPrimer />}
       <main
         className={`flex-1 max-w-7xl w-full min-w-0 mx-auto px-4 sm:px-6 py-4 md:py-8 md:pb-8 ${
           user && navItems.length > 1 ? "pb-28" : "pb-8"
@@ -933,8 +980,9 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       {/* Blocking profile-photo gate (owner 2026-10-06) — the full-screen
           "Snap your fighter photo" step. Self-gated on the REAL role + photo
-          status (canvassers only, confirmers collapse in; everyone else is
-          never asked). It owns the screen until a photo is saved — no skip by
+          status (canvassers + the office-worker tier since 2026-11-24;
+          confirmers collapse in; everyone else is never asked). It owns the
+          screen until a photo is saved — no skip by
           default — and reports `onActiveChange` so the cutscenes above stay
           held behind it. Replaces the old skippable FighterPhotoPrompt.
           Previews: ?photo_gate=1 / =error / =unlocked. */}

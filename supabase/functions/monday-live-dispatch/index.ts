@@ -3,6 +3,16 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { fetchItemBatched, mondayQuery } from './monday.ts'
 import { isRehashOrRoomCard, normalizeLoose } from './confirmer-credit.ts'
 import {
+  ALERT_COLUMN_TITLE,
+  ALERT_SEND_LABEL,
+  boardColsToEscalationCols,
+  buildEscalationDetails,
+  callbackUrl,
+  findColIdByTitle,
+  isNoShowFlip,
+  normalizePhoneE164,
+} from './no-show-escalation.ts'
+import {
   buildBlockCardRow,
   copyBaseName,
   deriveCardDate,
@@ -146,8 +156,6 @@ serve(async (req) => {
   const supabaseAdmin = createClient(supabaseUrl, supabaseKey)
 
   try {
-    await supabaseAdmin.from('webhook_logs').insert({ step: '0_Endpoint_Hit' })
-
     const text = await req.text()
     if (!text) {
       await supabaseAdmin.from('webhook_logs').insert({ step: '1_Error', data: { msg: 'Empty body' } })
@@ -155,6 +163,10 @@ serve(async (req) => {
     }
 
     const body = JSON.parse(text)
+    // raw_payload is the replay safety net: when deliveries are dropped
+    // downstream (the Nov 2 token-visibility outage), the stored body is what
+    // scripts/replay-outage-*.mjs rebuilds events from.
+    await supabaseAdmin.from('webhook_logs').insert({ step: '0_Endpoint_Hit', raw_payload: body })
     if (body.challenge) {
       return new Response(JSON.stringify({ challenge: body.challenge }), {
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
@@ -182,18 +194,21 @@ serve(async (req) => {
           status,
           headers: { ...corsHeaders, 'Content-Type': 'application/json' },
         })
-      const webhookSecret = Deno.env.get('MONDAY_WEBHOOK_SECRET') ?? ''
+      const { data: sRow } = await supabaseAdmin
+        .from('system_settings')
+        .select('id, monday_api_token, incoming_leads_board_id, monday_webhooks, monday_webhook_secret')
+        .limit(1)
+        .maybeSingle()
+      const webhookSecret =
+        String((sRow as any)?.monday_webhook_secret ?? '').trim() ||
+        (Deno.env.get('MONDAY_WEBHOOK_SECRET') ?? '')
       if (!webhookSecret) {
         return respond(500, {
           ok: false,
-          error: 'MONDAY_WEBHOOK_SECRET is not set — refusing to register a secretless webhook',
+          error:
+            'no webhook secret — system_settings.monday_webhook_secret and MONDAY_WEBHOOK_SECRET are both empty; refusing to register a secretless webhook',
         })
       }
-      const { data: sRow } = await supabaseAdmin
-        .from('system_settings')
-        .select('id, monday_api_token, incoming_leads_board_id, monday_webhooks')
-        .limit(1)
-        .maybeSingle()
       const adminToken = (sRow as any)?.monday_api_token ? String((sRow as any).monday_api_token) : null
       const leadsBoardId = String((sRow as any)?.incoming_leads_board_id ?? '4155518549')
       if (!adminToken) return respond(500, { ok: false, error: 'No Monday token in system_settings' })
@@ -239,11 +254,20 @@ serve(async (req) => {
       return respond(200, { ok: true, created: String(createdId) })
     }
 
-    // Optional shared-secret gate, soft rollout: no-op until MONDAY_WEBHOOK_SECRET
-    // is set in the function secrets; then mismatches are logged but allowed until
-    // MONDAY_WEBHOOK_ENFORCE_SECRET=true, so existing Monday integrations keep
-    // working while their webhook URLs are updated to include ?secret=...
-    const expectedSecret = Deno.env.get('MONDAY_WEBHOOK_SECRET') ?? ''
+    // Shared-secret gate. The authoritative secret lives in
+    // system_settings.monday_webhook_secret (single source of truth — the
+    // same value rotate-boards embeds in hook URLs); the MONDAY_WEBHOOK_SECRET
+    // function secret is a fallback only. Soft rollout semantics kept:
+    // no-op while both are empty, mismatches logged but allowed until
+    // MONDAY_WEBHOOK_ENFORCE_SECRET=true.
+    const { data: secretRow } = await supabaseAdmin
+      .from('system_settings')
+      .select('monday_webhook_secret')
+      .limit(1)
+      .maybeSingle()
+    const expectedSecret =
+      String((secretRow as any)?.monday_webhook_secret ?? '').trim() ||
+      (Deno.env.get('MONDAY_WEBHOOK_SECRET') ?? '')
     if (expectedSecret) {
       const presentedSecret =
         req.headers.get('x-monday-secret') ?? new URL(req.url).searchParams.get('secret') ?? ''
@@ -381,7 +405,10 @@ serve(async (req) => {
       || null
     if (!mondayToken && settingsRow) {
       for (const [k, v] of Object.entries(settingsRow)) {
-        if (typeof v === 'string' && v.length > 20 && k !== 'id' && !k.startsWith('active_monday_board')) {
+        if (
+          typeof v === 'string' && v.length > 20 && k !== 'id' &&
+          !k.startsWith('active_monday_board') && k !== 'monday_webhook_secret'
+        ) {
           mondayToken = v; break
         }
       }
@@ -508,14 +535,18 @@ serve(async (req) => {
         step: 'Error_Monday_No_Item',
         data: { pulseId, mondayError },
       })
-      // Transient failure (network / API error / rate limit): return 5xx so
-      // Monday's once-a-minute retry loop redelivers — the Event_Processed
-      // marker is only written after success, so retries are not swallowed.
-      // A clean response with no item = the item is gone; that's permanent.
-      if (mondayError) {
-        return new Response('Monday API error', { status: 502, headers: corsHeaders })
-      }
-      return new Response('No Monday item', { status: 200, headers: corsHeaders })
+      // Return 5xx so Monday's once-a-minute retry loop redelivers — the
+      // Event_Processed marker is only written after success, so retries are
+      // not swallowed. This now covers the error-free empty result too: Monday
+      // answers a clean [] both for a deleted item AND for an item the token's
+      // user cannot see (the Nov 2 outage silently dropped 1.5 days of results
+      // that way). A deleted item costs ~30 harmless retries, coalesced by
+      // fetchItemBatched; a visibility outage now survives to the fix instead
+      // of losing the events.
+      return new Response(mondayError ? 'Monday API error' : 'No Monday item (deleted, or token cannot see it)', {
+        status: 502,
+        headers: corsHeaders,
+      })
     }
 
     const item = mondayItem as any
@@ -848,6 +879,176 @@ serve(async (req) => {
       ? deriveCardDate(cardGroupTitle, parsedWeek, null)
       : null
     const metric_date = blockDay ?? todayLA()
+
+    // ── No-show escalation ── (owner, 2026-11-23: "Every no show — text
+    // Cynthia and Jeni... and a button that lets us all know they called.")
+    // BO flipped to exactly "No Show" on a Block card → claim one
+    // no_show_escalations row per active confirmer (the UNIQUE
+    // (monday_item_id, confirmer_id) claim is the dedupe: redeliveries and
+    // office re-marks never re-text), write each confirmer's tokened
+    // /called/<token> link + phone into the card's per-confirmer columns,
+    // then flip "Confirmer Alert" → "Send" — the Monday Twilio automations
+    // (the SAME channel that texts customers) send the actual SMS. Two
+    // mutations on purpose: links/phones must be on the card BEFORE the
+    // trigger label lands, or the rendered SMS races the write.
+    // monday_synced_at stamps success; a Monday-side failure leaves it NULL
+    // and answers 200 anyway — the next BO event self-heals pending rows.
+    // Never breaks the counter pipeline (own try/catch).
+    if (
+      !isIncomingLeadsBoard && !isTemplateBoard && snapshotOffice &&
+      isNoShowFlip(changedColumnId, changedTitle, statusFromEvent, previousStatusFromEvent)
+    ) {
+      try {
+        const { data: confirmers } = await supabaseAdmin
+          .from('no_show_confirmers')
+          .select('id, name, phone, link_column_title, phone_column_title')
+          .eq('active', true)
+        if ((confirmers?.length ?? 0) > 0) {
+          const details = buildEscalationDetails(cols, item.name)
+          await supabaseAdmin.from('no_show_escalations').upsert(
+            confirmers!.map((c) => ({
+              monday_item_id: pulseIdStr,
+              board_id: boardId,
+              office_location: snapshotOffice,
+              confirmer_id: c.id,
+              confirmer_name: c.name,
+              card_date: blockDay ?? todayLA(),
+              ...details,
+            })),
+            { onConflict: 'monday_item_id,confirmer_id', ignoreDuplicates: true },
+          )
+          const { data: pending } = await supabaseAdmin
+            .from('no_show_escalations')
+            .select('id, token, confirmer_id, confirmer_name')
+            .eq('monday_item_id', pulseIdStr)
+            .is('monday_synced_at', null)
+          if ((pending?.length ?? 0) > 0) {
+            // ── Move-race guard (2026-11-23 e2e test finding) ── an existing
+            // Block automation moves "No Show" cards to the Blowout Log
+            // seconds after the flip, racing these writes. Resolve the board
+            // the item is on NOW and use ITS columns/id for the mutations
+            // (the event's board is only the fallback when the lookup fails).
+            // A card already on a board without the confirmer columns can
+            // never be texted through the Block-board automation — and no
+            // later BO event will retry a moved card — so that case pages
+            // the owners instead of failing silently, and stamps the rows so
+            // a duplicate delivery never double-pages.
+            const whereIsItem = async (): Promise<
+              { boardId: string; cols: typeof cols } | null
+            > => {
+              const res = await mondayQuery(
+                mondayToken,
+                `query { items (ids: [${pulseIdStr}]) { board { id columns { id title } } } }`,
+              )
+              const b = (res.data as {
+                items?: Array<{
+                  board?: { id?: unknown; columns?: Array<{ id?: unknown; title?: unknown }> }
+                }>
+              } | null)?.items?.[0]?.board
+              return b && b.id != null && String(b.id) !== ''
+                ? { boardId: String(b.id), cols: boardColsToEscalationCols(b.columns) }
+                : null
+            }
+            const fresh = await whereIsItem()
+            const targetBoardId = fresh?.boardId ?? boardId
+            const targetCols = fresh?.cols ?? cols
+            let lastKnownBoardId = targetBoardId
+            const colVals: Record<string, unknown> = {}
+            for (const p of pending!) {
+              const conf = confirmers!.find((c) => c.id === p.confirmer_id)
+              if (!conf) continue
+              const linkId = findColIdByTitle(targetCols, conf.link_column_title)
+              if (linkId) colVals[linkId] = callbackUrl(p.token)
+              const e164 = normalizePhoneE164(conf.phone)
+              const phoneId = conf.phone_column_title
+                ? findColIdByTitle(targetCols, conf.phone_column_title)
+                : null
+              if (phoneId && e164) colVals[phoneId] = { phone: e164, countryShortName: 'US' }
+            }
+            const alertColId = findColIdByTitle(targetCols, ALERT_COLUMN_TITLE)
+            const boardReady = alertColId !== null && Object.keys(colVals).length > 0
+            let outcome: 'sent' | 'moved' | 'monday_error' | 'missing_columns'
+            if (!boardReady) {
+              // No confirmer columns where the item is now: a genuinely
+              // un-set-up Block board stays pending (heals once the columns
+              // exist), but a card that LEFT the event's board is lost to
+              // the SMS channel for good.
+              outcome = fresh !== null && fresh.boardId !== boardId ? 'moved' : 'missing_columns'
+            } else {
+              outcome = 'sent'
+              const linksRes = await mondayQuery(
+                mondayToken,
+                `mutation { change_multiple_column_values (board_id: ${targetBoardId}, item_id: ${pulseIdStr}, column_values: ${JSON.stringify(JSON.stringify(colVals))}) { id } }`,
+              )
+              let mutationError = linksRes.error
+              if (!mutationError) {
+                const alertRes = await mondayQuery(
+                  mondayToken,
+                  `mutation { change_multiple_column_values (board_id: ${targetBoardId}, item_id: ${pulseIdStr}, column_values: ${JSON.stringify(JSON.stringify({ [alertColId!]: { label: ALERT_SEND_LABEL } }))}) { id } }`,
+                )
+                mutationError = alertRes.error
+              }
+              if (mutationError) {
+                // Did the move win between the lookup and the writes?
+                const after = await whereIsItem()
+                if (after && after.boardId !== targetBoardId) {
+                  lastKnownBoardId = after.boardId
+                  outcome = 'moved'
+                } else {
+                  outcome = 'monday_error'
+                }
+              }
+            }
+            if (outcome === 'sent' || outcome === 'moved') {
+              await supabaseAdmin
+                .from('no_show_escalations')
+                .update({ monday_synced_at: new Date().toISOString() })
+                .in('id', pending!.map((p) => p.id))
+            }
+            if (outcome === 'moved') {
+              // "Lets us all know" even when the text could not go out: the
+              // Owner_Page pg_net trigger pushes this to every owner device.
+              await supabaseAdmin.from('webhook_logs').insert({
+                step: 'Owner_Page',
+                data: {
+                  title: `⚠️ No-show texts NOT sent — ${details.lead_name ?? pulseIdStr}`,
+                  body: `${snapshotOffice}: the card moved boards before the confirmer texts fired. Have the desk call ${details.customer_phone ?? 'the customer'}${details.address ? ` — ${details.address}` : ''}.`,
+                  url: '/close-kombat',
+                },
+              })
+            }
+            await supabaseAdmin.from('webhook_logs').insert({
+              step: outcome === 'sent'
+                ? 'NoShow_Escalation_Sent'
+                : outcome === 'moved'
+                  ? 'NoShow_Escalation_Item_Moved'
+                  : outcome === 'monday_error'
+                    ? 'NoShow_Escalation_Monday_Error'
+                    : 'NoShow_Escalation_Board_Missing_Columns',
+              data: {
+                pulseId: pulseIdStr,
+                eventBoardId: boardId,
+                currentBoardId: lastKnownBoardId,
+                confirmers: pending!.map((p) => p.confirmer_name),
+                wroteColumns: Object.keys(colVals),
+                alertColumnFound: alertColId !== null,
+              },
+            })
+          }
+        }
+      } catch (escErr) {
+        try {
+          await supabaseAdmin.from('webhook_logs').insert({
+            step: 'NoShow_Escalation_Error',
+            data: {
+              pulseId: pulseIdStr,
+              error: escErr instanceof Error ? escErr.message : String(escErr),
+            },
+          })
+        } catch (_) { /* escalation must never break the pipeline */ }
+      }
+    }
+
     // Was THIS delivery a change on the Canvass Stats column itself? The
     // same-state-rerun path below requires it: only an actual re-mark of the
     // outcome column may open a new appointment — a bare group drag or a

@@ -8,6 +8,7 @@ import { useGeoWatch } from "@/hooks/useFieldPins";
 import { useRealtimeInvalidate } from "@/hooks/useRealtimeInvalidate";
 import { assigneeColor } from "@/lib/assignee-colors";
 import { isLaToday } from "@/lib/dates";
+import { isOldArea } from "@/lib/turf-age";
 import { ArcadePanel } from "@/components/arcade";
 import { ActiveRun } from "@/components/ActiveRun";
 import { CrewMap } from "@/components/CrewMap";
@@ -25,6 +26,7 @@ import {
 } from "@/components/AreaDetailsSheet";
 import { AssignZipSheet, type AssignableCaptain } from "@/components/AssignZipSheet";
 import { ZipCaptainAssigner } from "@/components/ZipCaptainAssigner";
+import { DailyAssignmentPanel } from "@/components/DailyAssignmentPanel";
 import { useZipTints, useZipAssignmentActions } from "@/hooks/useZipAssignments";
 import {
   fetchAllRepcardTerritoryRows,
@@ -50,6 +52,7 @@ type TurfRow = {
   assigned_user_id: string | null;
   assigned_by: string | null;
   assigned_at: string | null;
+  created_at: string;
   assignee: { display_name: string | null } | null;
   assigner: { display_name: string | null } | null;
 };
@@ -185,6 +188,9 @@ function ManagerTerritoryView({
   const [pendingPolygon, setPendingPolygon] = useState<LatLng[] | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingTurfId, setEditingTurfId] = useState<string | null>(null);
+  // Map popup's "Assignment history" shortcut: open the sheet with its
+  // history section already expanded (owner ask 2026-11-16).
+  const [openWithHistory, setOpenWithHistory] = useState(false);
   const [listDeleteId, setListDeleteId] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [searchBusy, setSearchBusy] = useState(false);
@@ -365,7 +371,7 @@ function ManagerTerritoryView({
       const { data, error } = await supabase
         .from("turfs")
         .select(
-          `id, name, color, polygon_coordinates, assigned_user_id, assigned_by, assigned_at,
+          `id, name, color, polygon_coordinates, assigned_user_id, assigned_by, assigned_at, created_at,
            assignee:profiles!turfs_assigned_user_id_fkey(display_name),
            assigner:profiles!turfs_assigned_by_fkey(display_name)`,
         )
@@ -609,6 +615,10 @@ function ManagerTerritoryView({
             : undefined,
         currentAssignee: t.assigned_user_id ? (t.assignee?.display_name ?? "Assigned") : null,
         history: historyByTurf.get(t.id) ?? [],
+        // Month-stale areas hide behind NeonMap's clock toggle (owner ask
+        // 2026-10-29) — the Assigned Areas LIST below still shows every row,
+        // so old areas stay findable/deletable even while off the map.
+        old: isOldArea(t),
       })),
     [turfsQuery.data, historyByTurf],
   );
@@ -661,7 +671,13 @@ function ManagerTerritoryView({
   // would zoom the map out to the whole two-county extent on load and break the
   // assignment workflow. The RepCard coverage is still there when you zoom out.
   const fitPolygons: LatLng[][] = useMemo(
-    () => territories.map((t) => t.polygon).filter((p) => p.length >= 3),
+    // Fresh turfs only — framing month-old hidden areas would zoom the
+    // load view back out to every area ever drawn.
+    () =>
+      territories
+        .filter((t) => !t.old)
+        .map((t) => t.polygon)
+        .filter((p) => p.length >= 3),
     [territories],
   );
 
@@ -1199,6 +1215,20 @@ function ManagerTerritoryView({
                     // popup's own admin actions (below) handle them.
                     if (id.startsWith("repcard:")) return;
                     setEditingTurfId(id);
+                    setOpenWithHistory(false);
+                    setIsModalOpen(true);
+                  }
+                : undefined
+            }
+            // Popup's second button: same sheet, but landing on the full
+            // assignment-history list instead of the picker (owner ask
+            // 2026-11-16: "find out who I've put in this area before").
+            onTerritoryHistory={
+              !drawing
+                ? (id) => {
+                    if (id.startsWith("repcard:")) return;
+                    setEditingTurfId(id);
+                    setOpenWithHistory(true);
                     setIsModalOpen(true);
                   }
                 : undefined
@@ -1242,6 +1272,12 @@ function ManagerTerritoryView({
             }
           />
         </div>
+
+        {/* Daily Assignment Engine (owner ask 2026-12-02): the morning plan —
+            van → ZIP → canvasser → turf, with scores and peak knock windows.
+            Run Now / enable toggle live here; the engine itself is the
+            daily-area-assignment edge function on a 5:30 AM PT cron. */}
+        {canAssign && <DailyAssignmentPanel />}
 
         {/* Captain-first batch assignment: "Assigning to captain" + "ZIP codes
             you want assigned to that captain" (owner's sections, 2026-09-11).
@@ -1374,6 +1410,13 @@ function ManagerTerritoryView({
                             : "Unassigned"}
                           {" · "}
                           {(t.polygon_coordinates ?? []).length} vertices
+                          {/* Flags rows the map hides by default, so "tapped
+                              it but nothing's there" explains itself. */}
+                          {isOldArea(t) && (
+                            <span className="ml-1.5 rounded-full border border-[#ffd60a66] px-1.5 text-[#ffd60a]">
+                              30d+ · hidden on map
+                            </span>
+                          )}
                         </div>
                       </div>
                     </button>
@@ -1423,6 +1466,8 @@ function ManagerTerritoryView({
         myTeamId={teamId}
         lastWorked={editingTurf ? lastWorked : null}
         history={editingTurf ? assignmentHistory : []}
+        initialShowHistory={openWithHistory}
+        historyLoading={!!editingTurf && historyQuery.isPending}
         saving={saveTurf.isPending || updateTurf.isPending}
         deleting={deleteTurf.isPending}
         onSave={(assigneeId, name) => {

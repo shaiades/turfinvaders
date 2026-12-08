@@ -44,19 +44,67 @@ const json = (body: unknown, status = 200) =>
   });
 
 const MONDAY_API = process.env.MONDAY_API_URL || "https://api.monday.com/v2";
-// The edge function enforces MONDAY_WEBHOOK_SECRET (same value on both sides);
-// webhooks registered without it are rejected on delivery. Resolved lazily so a
-// missing env var surfaces in the run summary instead of at module load.
-function edgeUrl(): string {
-  const secret = process.env.MONDAY_WEBHOOK_SECRET;
+// The edge function validates `?secret=` on every delivery, so hook URLs must
+// carry the same value it checks. The authoritative copy lives in
+// system_settings.monday_webhook_secret (set once, by SQL, next to
+// monday_api_token); the MONDAY_WEBHOOK_SECRET env var is only a fallback.
+// Two rotations (11/9/26, 11/16/26) died on hand-pasted env values — a
+// 725-char and then a 191-char paste, the latter pushing the URL past
+// Monday's 255-char cap — so the shape is validated here and a bad value
+// fails loudly (the callers' catch blocks page the owner) instead of
+// registering dead hooks.
+const SECRET_SHAPE = /^[A-Za-z0-9_-]{16,110}$/;
+function resolveWebhookSecret(settings: { monday_webhook_secret?: unknown } | null): string {
+  const fromDb = String(settings?.monday_webhook_secret ?? "").trim();
+  const fromEnv = (process.env.MONDAY_WEBHOOK_SECRET ?? "").trim();
+  const secret = fromDb || fromEnv;
+  const source = fromDb ? "system_settings.monday_webhook_secret" : "the MONDAY_WEBHOOK_SECRET env var";
+  if (!secret) {
+    throw new Error(
+      "no webhook secret: system_settings.monday_webhook_secret and MONDAY_WEBHOOK_SECRET are both empty",
+    );
+  }
+  if (!SECRET_SHAPE.test(secret)) {
+    throw new Error(
+      `webhook secret from ${source} is malformed (${secret.length} chars) — ` +
+        "expected 16-110 chars of [A-Za-z0-9_-]; fix the stored value",
+    );
+  }
+  return secret;
+}
+function edgeUrl(secret: string): string {
   const base =
     "https://xogitpqeuwalerxygvjw.supabase.co/functions/v1/monday-live-dispatch?apikey=sb_publishable_ivjX0mrVvSLM1DHfDTDVuw_qHUtGeS2";
-  const url = secret ? `${base}&secret=${secret}` : base;
+  const url = `${base}&secret=${secret}`;
   if (url.length > 255) {
     throw new Error(`webhook URL is ${url.length} chars — Monday caps webhook URLs at 255`);
   }
   return url;
 }
+// A failed rotation or check loses results silently — webhook_logs is the only
+// trace, and nobody reads it live (the 11/9/26 outage ran at 06:00 UTC and sat
+// unnoticed until 17:00 PT). Hard failures page the owner through the same
+// digest channel the token-blindness canary uses.
+async function pageOwner(title: string, body: string): Promise<void> {
+  // Delivery goes through the database, not a direct edge-fn call: this
+  // Owner_Page insert fires the notify_owner_page trigger, which POSTs to
+  // notify-owner-digest with the vault's notify_secret (pg_net, async). The
+  // old direct call authenticated with Vercel's SUPABASE_SERVICE_ROLE_KEY
+  // compared string-equal against the edge runtime's copy — the two drifted,
+  // and every page and morning digest 11/11–11/17/26 died as a silent 401.
+  // DB writes from here are exercised on every run, so the insert either
+  // works or the whole run is already failing loudly. The row doubles as the
+  // audit trail; pg_net's delivery result lands in net._http_response.
+  try {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    await supabaseAdmin
+      .from("webhook_logs")
+      .insert({ step: "Owner_Page", data: { title, body, url: "/fleet-dispatch" } as never });
+  } catch {
+    /* paging must never break the caller */
+  }
+}
+
 const WEBHOOK_EVENTS = ["create_item", "change_column_value"] as const;
 // The static Incoming Leads board also carries a column-scoped status hook:
 // only the confirmation team's "Lead Status" column may fire (an unscoped
@@ -311,23 +359,26 @@ async function rotate(): Promise<Response> {
     const { data: settings } = await supabaseAdmin
       .from("system_settings")
       .select(
-        "monday_api_token, monday_template_board_id, monday_webhooks, active_monday_board_sd, active_monday_board_oc, incoming_leads_board_id",
+        "monday_api_token, monday_template_board_id, monday_webhooks, active_monday_board_sd, active_monday_board_oc, incoming_leads_board_id, monday_webhook_secret",
       )
       .maybeSingle();
     const token = settings?.monday_api_token as string | undefined;
     const templateId = settings?.monday_template_board_id as string | undefined;
     const incomingLeadsBoardId = String(settings?.incoming_leads_board_id ?? "");
-    if (!token) return json({ error: "no monday_api_token" }, 500);
-    if (!templateId) return json({ error: "no monday_template_board_id" }, 500);
+    if (!token || !templateId) {
+      const missing = !token ? "monday_api_token" : "monday_template_board_id";
+      await pageOwner(
+        "Board rotation FAILED — this week's boards may have no webhooks",
+        `system_settings.${missing} is empty, so the weekly rotation cannot run.`,
+      );
+      return json({ error: `no ${missing}` }, 500);
+    }
     const registry: RegistryEntry[] = Array.isArray(settings?.monday_webhooks)
       ? (settings!.monday_webhooks as RegistryEntry[])
       : [];
 
     const { start, end } = weekRange();
     const summary: Record<string, unknown> = { week: `${start} - ${end}` };
-    if (!process.env.MONDAY_WEBHOOK_SECRET)
-      summary.webhook_secret_warning =
-        "MONDAY_WEBHOOK_SECRET not set — new webhooks will be rejected by the edge function";
 
     // Existing boards, newest first.
     const boardsData = await monday(
@@ -367,22 +418,53 @@ async function rotate(): Promise<Response> {
         summary[`${office}_existing`] = { boardId, name: existing!.name };
       }
       newIds[office] = String(boardId);
+    }
 
-      for (const event of WEBHOOK_EVENTS) {
-        const already = registry.some((r) => r.board_id === String(boardId) && r.event === event);
-        if (already) continue;
-        const created = await monday(
-          token,
-          `mutation ($b: ID!, $u: String!, $e: WebhookEventType!) { create_webhook(board_id: $b, url: $u, event: $e) { id } }`,
-          { b: String(boardId), u: edgeUrl(), e: event },
-          { idempotencyKey: `wh-${boardId}-${event}` },
-        );
-        registry.push({
-          board_id: String(boardId),
-          webhook_id: String((created.create_webhook as { id: string }).id),
-          event,
-          registered_at: new Date().toISOString(),
-        });
+    // Flip the active boards BEFORE touching webhooks. On 11/16/26 a bad
+    // webhook secret aborted the whole rotation here, leaving
+    // active_monday_board_* on the previous week — which also starved every
+    // non-webhook consumer (block_cards reconcile, 8:45 auto-issue, nightly
+    // approvals) that reads the active boards from settings. With the flip
+    // first, a webhook failure degrades to "live updates lag until the next
+    // reconcile" instead of "the whole app watches last week's boards".
+    await supabaseAdmin
+      .from("system_settings")
+      .update({ active_monday_board_sd: newIds.SD, active_monday_board_oc: newIds.OC })
+      .not("id", "is", null);
+    summary.active_boards_updated = { SD: newIds.SD, OC: newIds.OC };
+
+    const hookErrors: string[] = [];
+    let secret: string | null = null;
+    try {
+      secret = resolveWebhookSecret(settings);
+    } catch (err) {
+      hookErrors.push(err instanceof Error ? err.message : String(err));
+    }
+    if (secret) {
+      for (const office of ["SD", "OC"] as const) {
+        const boardId = newIds[office];
+        for (const event of WEBHOOK_EVENTS) {
+          const already = registry.some((r) => r.board_id === boardId && r.event === event);
+          if (already) continue;
+          try {
+            const created = await monday(
+              token,
+              `mutation ($b: ID!, $u: String!, $e: WebhookEventType!) { create_webhook(board_id: $b, url: $u, event: $e) { id } }`,
+              { b: boardId, u: edgeUrl(secret), e: event },
+              { idempotencyKey: `wh-${boardId}-${event}` },
+            );
+            registry.push({
+              board_id: boardId,
+              webhook_id: String((created.create_webhook as { id: string }).id),
+              event,
+              registered_at: new Date().toISOString(),
+            });
+          } catch (err) {
+            hookErrors.push(
+              `${office} ${event}: ${err instanceof Error ? err.message : String(err)}`,
+            );
+          }
+        }
       }
     }
 
@@ -425,18 +507,28 @@ async function rotate(): Promise<Response> {
 
     await supabaseAdmin
       .from("system_settings")
-      .update({
-        active_monday_board_sd: newIds.SD,
-        active_monday_board_oc: newIds.OC,
-        monday_webhooks: keep as never,
-      })
+      .update({ monday_webhooks: keep as never })
       .not("id", "is", null);
+
+    if (hookErrors.length) {
+      summary.hook_errors = hookErrors;
+      await log(summary);
+      await pageOwner(
+        "Board rotation: boards switched but some webhooks FAILED",
+        `${hookErrors.join("\n")}\n\nThe app is watching this week's boards (reconcile keeps data flowing), but live updates lag until the webhooks are fixed — the daily 13:30 UTC check will retry them.`,
+      );
+      return json({ ok: false, ...summary }, 500);
+    }
 
     await log(summary);
     return json({ ok: true, ...summary });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     await log({ error: message });
+    await pageOwner(
+      "Board rotation FAILED — this week's boards may have no webhooks",
+      `${message}\n\nUntil this is fixed, Block-board results (sits/sales/submitted leads) do not count and Monday never retries them.`,
+    );
     return json({ ok: false, error: message }, 500);
   }
 }
@@ -452,16 +544,19 @@ async function check(): Promise<Response> {
     const { data: settings } = await supabaseAdmin
       .from("system_settings")
       .select(
-        "monday_api_token, monday_webhooks, active_monday_board_sd, active_monday_board_oc, incoming_leads_board_id",
+        "monday_api_token, monday_webhooks, active_monday_board_sd, active_monday_board_oc, incoming_leads_board_id, monday_webhook_secret",
       )
       .maybeSingle();
     const token = settings?.monday_api_token as string | undefined;
     if (!token) return json({ error: "no monday_api_token" }, 500);
     // [label, boardId, expected events]. The static Incoming Leads board gets
-    // create_item plus the column-scoped Lead Status hook — never a blanket
-    // change_column_value (it would flood the edge function on a 5,000+-item
-    // CRM board, and the liveness healer must never "replace" one into
-    // existence there).
+    // create_item, the column-scoped Lead Status hook, and a plain
+    // change_column_value for the Lead Date column. The date hook is unscoped
+    // because Monday rejects config on change_column_value (the edge fn's
+    // ensure_lead_date_webhook admin action registers it the same way); the
+    // handler drops other leads-board columns before any Monday API spend, so
+    // the cost is delivery volume only. Maintaining it here means the daily
+    // check self-heals it — before 2026-11-03 nothing recreated it if lost.
     const active: Array<[string, string, ReadonlyArray<WebhookEvent>]> = [];
     if (settings?.active_monday_board_sd)
       active.push(["SD", String(settings.active_monday_board_sd), WEBHOOK_EVENTS]);
@@ -469,7 +564,11 @@ async function check(): Promise<Response> {
       active.push(["OC", String(settings.active_monday_board_oc), WEBHOOK_EVENTS]);
     if (!active.length) return json({ error: "no active_monday_board_* in system_settings" }, 500);
     if (settings?.incoming_leads_board_id)
-      active.push(["Leads", String(settings.incoming_leads_board_id), ["create_item", LEAD_STATUS_EVENT]]);
+      active.push([
+        "Leads",
+        String(settings.incoming_leads_board_id),
+        ["create_item", LEAD_STATUS_EVENT, "change_column_value"],
+      ]);
     const activeIds = new Set(active.map(([, id]) => id));
 
     // ── Active-board drift ── the crews hand-create week boards, sometimes
@@ -528,9 +627,10 @@ async function check(): Promise<Response> {
     // and adopt a dead webhook id instead of creating a live one.
     const runNonce = Date.now().toString(36);
     const issues: Record<string, unknown> = {};
-    if (!process.env.MONDAY_WEBHOOK_SECRET)
-      issues.webhook_secret_warning =
-        "MONDAY_WEBHOOK_SECRET not set — re-created webhooks would be rejected by the edge function";
+    // Resolved AFTER the drift block above so a malformed secret can never
+    // stop the settings flip (rotate() tolerates it too); a throw here is
+    // caught below and pages the owner.
+    const secret = resolveWebhookSecret(settings);
 
     const liveWebhooks = async (boardId: string) => {
       const data = await monday(token, `query ($b: ID!) { webhooks(board_id: $b) { id event } }`, {
@@ -545,7 +645,7 @@ async function check(): Promise<Response> {
     // The Lead Status hook must be created column-scoped, or Monday would fire
     // it for every status column on the board (Office, Blowout Text, …).
     const createWebhook = async (boardId: string, event: WebhookEvent, idempotencyKey: string) => {
-      const args: Record<string, unknown> = { b: boardId, u: edgeUrl(), e: event };
+      const args: Record<string, unknown> = { b: boardId, u: edgeUrl(secret), e: event };
       let mutation = `mutation ($b: ID!, $u: String!, $e: WebhookEventType!) { create_webhook(board_id: $b, url: $u, event: $e) { id } }`;
       if (event === LEAD_STATUS_EVENT) {
         mutation = `mutation ($b: ID!, $u: String!, $e: WebhookEventType!, $c: JSON!) { create_webhook(board_id: $b, url: $u, event: $e, config: $c) { id } }`;
@@ -678,7 +778,7 @@ async function check(): Promise<Response> {
             /* already gone */
           }
         }
-        const deadArgs: Record<string, unknown> = { b: boardId, u: edgeUrl(), e: event };
+        const deadArgs: Record<string, unknown> = { b: boardId, u: edgeUrl(secret), e: event };
         let deadMutation = `mutation ($b: ID!, $u: String!, $e: WebhookEventType!) { create_webhook(board_id: $b, url: $u, event: $e) { id } }`;
         if (event === LEAD_STATUS_EVENT) {
           deadMutation = `mutation ($b: ID!, $u: String!, $e: WebhookEventType!, $c: JSON!) { create_webhook(board_id: $b, url: $u, event: $e, config: $c) { id } }`;
@@ -744,13 +844,78 @@ async function check(): Promise<Response> {
         .not("id", "is", null);
     }
 
+    // ── Token-visibility canary (Nov 2 outage) ── a swapped Monday token can
+    // be valid yet blind: items(…) answers a clean [] for boards its user
+    // cannot see, and the edge fn then drops every event with no error. Board
+    // access ≠ item visibility (the bot could create webhooks on boards whose
+    // items it couldn't read), so the canary must be an items read.
+    for (const [office, boardId] of active) {
+      try {
+        const data = await monday(
+          token,
+          `query ($b: [ID!]) { boards(ids: $b) { items_count items_page(limit: 1) { items { id } } } }`,
+          { b: [boardId] },
+        );
+        const board = (data.boards as Array<{
+          items_count: number;
+          items_page: { items: Array<{ id: string }> };
+        }> | null)?.[0];
+        if (!board) {
+          issues[`${office}_token_blind`] = `board ${boardId} invisible to the stored token`;
+        } else if (board.items_count > 0 && board.items_page.items.length === 0) {
+          issues[`${office}_token_blind`] =
+            `board ${boardId} reports ${board.items_count} items but an items read returns none — ` +
+            `the stored token's user cannot see them`;
+        }
+      } catch (err) {
+        issues[`${office}_token_blind`] =
+          `canary read failed: ${err instanceof Error ? err.message : String(err)}`;
+      }
+    }
+
+    // A no-item spike is the same failure seen from the delivery side.
+    {
+      const sinceIso = new Date(Date.now() - 24 * 3600_000).toISOString();
+      const [{ count: noItem }, { count: fetches }] = await Promise.all([
+        supabaseAdmin
+          .from("webhook_logs")
+          .select("id", { count: "exact", head: true })
+          .eq("step", "Error_Monday_No_Item")
+          .gte("created_at", sinceIso),
+        supabaseAdmin
+          .from("webhook_logs")
+          .select("id", { count: "exact", head: true })
+          .eq("step", "3_Monday_API_Response")
+          .gte("created_at", sinceIso),
+      ]);
+      if ((noItem ?? 0) > 25 && (noItem ?? 0) > 0.3 * (fetches ?? 0)) {
+        issues.no_item_spike = `${noItem} of ${fetches} item fetches returned no item in 24h`;
+      }
+    }
+
     const healthy = Object.keys(issues).length === 0;
     const summary = { healthy, checked: Object.fromEntries(active), liveness, ...issues };
     await log(summary);
+
+    // Blindness loses results permanently (Monday retries only ~30 min), so it
+    // pages the owner instead of waiting in webhook_logs.
+    const blindness = Object.entries(issues).filter(
+      ([k]) => k.endsWith("_token_blind") || k === "no_item_spike",
+    );
+    if (blindness.length) {
+      await pageOwner(
+        "Monday token can't see the boards",
+        blindness.map(([k, v]) => `${k}: ${String(v)}`).join("\n"),
+      );
+    }
     return json({ ok: true, ...summary });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     await log({ error: message });
+    await pageOwner(
+      "Daily webhook check FAILED",
+      `${message}\n\nDropped Monday webhooks are not being self-healed until this is fixed.`,
+    );
     return json({ ok: false, error: message }, 500);
   }
 }

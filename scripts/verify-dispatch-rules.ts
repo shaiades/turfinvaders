@@ -53,6 +53,7 @@ import {
   mustPair,
   planIssue,
   planLateCoverage,
+  planMorningIssue,
   planWatchdog,
   runningLateNote,
   shouldTextManagers,
@@ -65,6 +66,7 @@ import {
   type ApprovalsDayItem,
   applyGuard,
   applyWriteIds,
+  autoProposals,
   buildApprovalsRows,
   decisionKind,
   resetOwners,
@@ -98,6 +100,10 @@ const SD_A = { lat: 32.8, lng: -117.1 };
 const SD_NEAR = { lat: 32.81, lng: -117.11 };
 const SD_FAR = { lat: 33.1, lng: -117.3 };
 
+/** Today's date for the pure-planner tests — every fixture lead is dated today
+ *  unless a test overrides it (the 10/29 not-today guard). */
+const TODAY_ISO = "2026-10-29";
+
 function mkLead(over: Partial<DispatchLead> = {}): DispatchLead {
   return {
     itemId: "L",
@@ -106,6 +112,7 @@ function mkLead(over: Partial<DispatchLead> = {}): DispatchLead {
     reps: [],
     issLabel: LABEL.notIssued,
     apptWallMinutes: 14 * 60,
+    apptDateISO: TODAY_ISO,
     coords: null,
     products: [],
     isReset: false,
@@ -159,6 +166,7 @@ function mkRep(over: Partial<DispatchRep> = {}): DispatchRep {
     rep,
     dayLeads: [mkLead({ itemId: "taken", reps: ["Someone Else"], apptWallMinutes: 14 * 60 })],
     nowWallMinutes: 10 * 60,
+    todayISO: TODAY_ISO,
   });
   expectEq("Rule 2: a lead held by another rep is never reassigned", taken.action, "none");
   expectEq("Rule 2: a normal issue presses Iss", issLabelForLead({ isJobWalk: false }), LABEL.iss);
@@ -247,6 +255,7 @@ function mkRep(over: Partial<DispatchRep> = {}): DispatchRep {
       rep,
       dayLeads: [mkLead({ itemId: "x", apptWallMinutes: now + 20 + 5 })],
       nowWallMinutes: now,
+    todayISO: TODAY_ISO,
     }).action,
     "none",
   );
@@ -256,6 +265,7 @@ function mkRep(over: Partial<DispatchRep> = {}): DispatchRep {
       rep,
       dayLeads: [mkLead({ itemId: "x", apptWallMinutes: now + 20 + 10 })],
       nowWallMinutes: now,
+    todayISO: TODAY_ISO,
     }).action,
     "issue",
   );
@@ -266,6 +276,7 @@ function mkRep(over: Partial<DispatchRep> = {}): DispatchRep {
       mkLead({ itemId: "sooner", coords: SD_FAR, apptWallMinutes: 13 * 60 }),
     ],
     nowWallMinutes: now,
+    todayISO: TODAY_ISO,
   });
   expectEq(
     "Rule 5: the soonest-starting coverable lead wins",
@@ -345,6 +356,7 @@ function mkRep(over: Partial<DispatchRep> = {}): DispatchRep {
       mkLead({ itemId: "within2h", coords: SD_FAR, apptWallMinutes: now + 90 }),
     ],
     nowWallMinutes: now,
+    todayISO: TODAY_ISO,
   });
   expectEq(
     "Rule 7: a lead in the next 2h is covered before a later one",
@@ -405,6 +417,7 @@ function mkRep(over: Partial<DispatchRep> = {}): DispatchRep {
       rep: mkRep({ name: "Yakup Sancakli" }),
       dayLeads: [mkLead({ itemId: "d-lead", reps: ["Daniel Figueiredo"], issLabel: "Add Rep" })],
       nowWallMinutes: 10 * 60,
+    todayISO: TODAY_ISO,
       cfg: avoidCfg,
     }).action,
     "none",
@@ -422,6 +435,7 @@ function mkRep(over: Partial<DispatchRep> = {}): DispatchRep {
       mkLead({ itemId: "smith", name: "Smith", coords: SD_FAR, apptWallMinutes: 14 * 60 }),
     ],
     nowWallMinutes: 13 * 60,
+    todayISO: TODAY_ISO,
   });
   expectEq(
     "Rule 9: Yakup gets the 2:00 Smith, not the 4:00 Hackett",
@@ -757,7 +771,7 @@ function mkRep(over: Partial<DispatchRep> = {}): DispatchRep {
     coords: SD_NEAR,
     apptWallMinutes: 13 * 60,
   });
-  const plan = planIssue({ rep: freed, dayLeads: [yin], nowWallMinutes: 11 * 60 });
+  const plan = planIssue({ rep: freed, dayLeads: [yin], nowWallMinutes: 11 * 60, todayISO: TODAY_ISO });
   expect(
     "Yin/Ronnell #3: a freed nearby rep is routed to the Add Rep lead",
     plan.action === "issue" && plan.lead.itemId === "yin",
@@ -774,7 +788,7 @@ function mkRep(over: Partial<DispatchRep> = {}): DispatchRep {
   const ronnell = mkRep({ name: "Ronnell Vital" });
   expectEq(
     "Yin/Ronnell #3: the current rep is never re-issued their own Add Rep lead",
-    planIssue({ rep: ronnell, dayLeads: [yin], nowWallMinutes: 11 * 60 }).action,
+    planIssue({ rep: ronnell, dayLeads: [yin], nowWallMinutes: 11 * 60, todayISO: TODAY_ISO }).action,
     "none",
   );
 }
@@ -903,6 +917,7 @@ function mkRep(over: Partial<DispatchRep> = {}): DispatchRep {
       rep: asRep("Jaxon Heilman", out.get("jaxon")!),
       dayLeads: [mkLead({ apptWallMinutes: 14 * 60 })],
       nowWallMinutes: 10 * 60,
+      todayISO: TODAY_ISO,
     }).action,
     "none",
   );
@@ -912,6 +927,7 @@ function mkRep(over: Partial<DispatchRep> = {}): DispatchRep {
       rep: asRep("Ghost Rep", out.get("ghost")!),
       dayLeads: [mkLead({ apptWallMinutes: 14 * 60 })],
       nowWallMinutes: 10 * 60,
+      todayISO: TODAY_ISO,
     }).action,
     "issue",
   );
@@ -1139,6 +1155,82 @@ function mkDayItem(over: Partial<ApprovalsDayItem> = {}): ApprovalsDayItem {
   );
 }
 
+// 9 PM MORNING ISSUE (owner 2026-10-30 evening: "the rep gets their morning
+// lead every evening at 9 PM the night before"). Each rep staffed on
+// tomorrow's block gets exactly their EARLIEST appointment issued; everything
+// else — unstaffed, wrong-day/blank-dated, already pressed, disposed, or the
+// rep's later leads — is left for live dispatch.
+{
+  const TOMORROW = "2026-10-30";
+  const items = [
+    // Garett's two leads: 9 AM issues, 1 PM stays with live dispatch.
+    mkDayItem({ itemId: "30", name: "Early", apptWallMinutes: 9 * 60, apptDateISO: TOMORROW, reps: ["Garett Bodine"] }),
+    mkDayItem({ itemId: "31", name: "Later", apptWallMinutes: 13 * 60, apptDateISO: TOMORROW, reps: ["Garett Bodine"] }),
+    // A pair's shared first lead issues ONCE, for both reps.
+    mkDayItem({ itemId: "32", name: "Pair", apptWallMinutes: 10 * 60, apptDateISO: TOMORROW, reps: ["Jaxon Heilman", "Daniel Mock"] }),
+    // Unstaffed → the office's job, not the night issue's.
+    mkDayItem({ itemId: "33", name: "Nobody", apptWallMinutes: 8 * 60, apptDateISO: TOMORROW, reps: [] }),
+    // Blank Date/Time (the 10/29 staged-copy guard) and wrong-day → never.
+    mkDayItem({ itemId: "34", name: "Blank", apptWallMinutes: 8 * 60, apptDateISO: null, reps: ["Yakup Sancakli"] }),
+    mkDayItem({ itemId: "35", name: "NextWeek", apptWallMinutes: 8 * 60, apptDateISO: "2026-11-03", reps: ["Yakup Sancakli"] }),
+    // Already pressed / already disposed → untouched.
+    mkDayItem({ itemId: "36", name: "Pressed", apptWallMinutes: 8 * 60, apptDateISO: TOMORROW, reps: ["Nick Smith"], issLabel: LABEL.iss }),
+    mkDayItem({ itemId: "37", name: "Disposed", apptWallMinutes: 8 * 60, apptDateISO: TOMORROW, reps: ["Curtis Westergard"], rs: LABEL.reset }),
+  ];
+  const plan = planMorningIssue({ leads: items, tomorrowISO: TOMORROW });
+  expectEq(
+    "Morning issue: each rep's earliest tomorrow lead, nothing else",
+    plan.issues.map((i) => i.lead.itemId).sort(),
+    ["30", "32"],
+  );
+  expectEq(
+    "Morning issue: the shared pair lead carries both reps, once",
+    plan.issues.find((i) => i.lead.itemId === "32")?.repNames,
+    ["Jaxon Heilman", "Daniel Mock"],
+  );
+  expectEq(
+    "Morning issue: Yakup (blank/wrong-day only) gets nothing — the guard holds at night too",
+    plan.issues.some((i) => i.repNames.some((r) => r.startsWith("Yakup"))),
+    false,
+  );
+  // Garett's later lead was a candidate (counted) but NOT issued.
+  expectEq("Morning issue: later leads stay with live dispatch", plan.candidates, 3);
+}
+
+// NIGHTLY AUTO-BUILD (owner 2026-10-30: the evening job that builds tomorrow's
+// lineup unattended). The engine's ONLY self-generated proposal is the rule-I7
+// reset-owner add; everything else stays "No change" for the manager.
+{
+  const items = [
+    mkDayItem({ itemId: "20", reps: [], isReset: true }), // ownerless reset, origin known
+    mkDayItem({ itemId: "21", reps: ["Yakup Sancakli"], isReset: true }), // reset already staffed
+    mkDayItem({ itemId: "22", reps: [], isReset: false }), // plain unassigned lead
+    mkDayItem({ itemId: "23", reps: [], isReset: true }), // ownerless reset, origin unknown
+  ];
+  const origins = {
+    "20": { repName: "Jonathan Paz", partner: "Bergan Lundak" },
+    "23": null,
+  };
+  const auto = autoProposals(items, origins);
+  expectEq(
+    "Auto-build: only the ownerless reset with a known origin gets a proposal",
+    auto.map((p) => p.blockItemId),
+    ["20"],
+  );
+  expectEq("Auto-build: the proposal adds the creating rep + partner", auto[0]?.addReps, [
+    "Jonathan Paz",
+    "Bergan Lundak",
+  ]);
+  // Through the builder: the auto proposal survives sanitizing; the staffed
+  // reset, the plain lead and the unknown-origin reset all show "No change".
+  const rows = buildApprovalsRows({ office: "SD", items, proposals: auto, resetOrigins: origins });
+  expectEq(
+    "Auto-build: exactly one changed row out of four",
+    rows.filter((r) => r.hasChange).map((r) => r.blockItemId),
+    ["20"],
+  );
+}
+
 // Rule I8 — ALL people6 changes are add-only (same as rule A1), approvals
 // board and live dispatch alike. applyWriteIds is the ONE write shape; a
 // write that would drop anyone is refused by wouldRemoveRep.
@@ -1216,6 +1308,58 @@ function mkDayItem(over: Partial<ApprovalsDayItem> = {}): ApprovalsDayItem {
   expectEq("Rule J10: Approve applies", decisionKind("Approve"), "approve");
   expectEq("Rule J10: Don't approve records a rejection", decisionKind("Don't approve"), "reject");
   expectEq("Rule J10: Add rep is a manager-directed add", decisionKind("Add rep"), "add_rep");
+}
+
+// ═══ TODAY-ONLY GUARD (owner 2026-10-29: the Garett/Nov-3 mis-issue) ═════════
+// A staged reset copy for a future day sits in today's group with status
+// Not Issued and its date in Reset Date — Date/Time blank (or another day).
+// Auto-issue must skip it; only a lead DATED today may be handed to a rep.
+{
+  const rep = mkRep();
+  const blankDate = planIssue({
+    rep,
+    dayLeads: [mkLead({ itemId: "copy", apptWallMinutes: null, apptDateISO: null })],
+    nowWallMinutes: 10 * 60,
+    todayISO: TODAY_ISO,
+  });
+  expectEq("Today-only: a blank Date/Time lead is never auto-issued", blankDate.action, "none");
+  expect(
+    "Today-only: the decision reason says why nothing was issued",
+    blankDate.action === "none" && blankDate.reason.includes("Date/Time blank or not today"),
+  );
+  expectEq(
+    "Today-only: a future-day lead is never auto-issued (even with a time)",
+    planIssue({
+      rep,
+      dayLeads: [mkLead({ itemId: "nov3", apptWallMinutes: 15 * 60, apptDateISO: "2026-11-03" })],
+      nowWallMinutes: 10 * 60,
+      todayISO: TODAY_ISO,
+    }).action,
+    "none",
+  );
+  const dateOnly = planIssue({
+    rep,
+    dayLeads: [mkLead({ itemId: "dateonly", apptWallMinutes: null, apptDateISO: TODAY_ISO })],
+    nowWallMinutes: 10 * 60,
+    todayISO: TODAY_ISO,
+  });
+  expect(
+    "Today-only: a lead dated today WITHOUT a time still issues",
+    dateOnly.action === "issue" && dateOnly.lead.itemId === "dateonly",
+  );
+  const mixed = planIssue({
+    rep,
+    dayLeads: [
+      mkLead({ itemId: "nov3", apptWallMinutes: null, apptDateISO: "2026-11-03" }),
+      mkLead({ itemId: "tonight", apptWallMinutes: 15 * 60, apptDateISO: TODAY_ISO }),
+    ],
+    nowWallMinutes: 10 * 60,
+    todayISO: TODAY_ISO,
+  });
+  expect(
+    "Today-only: with a future copy AND a real lead in the pool, the real lead wins",
+    mixed.action === "issue" && mixed.lead.itemId === "tonight",
+  );
 }
 
 if (failures > 0) {

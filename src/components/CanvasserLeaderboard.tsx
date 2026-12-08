@@ -3,8 +3,10 @@ import { useAuth } from "@/hooks/useAuth";
 import { ArcadeCard, ArcadeSkeleton } from "@/components/arcade";
 import { RepAvatar } from "@/components/RepAvatar";
 import { useRepCartoons, cartoonFor } from "@/hooks/useRepCartoons";
-import { BossMeter } from "@/components/BossMeter";
 import { VanWarsRace } from "@/components/VanWarsRace";
+import { NewChallengerFx, type ChallengerMoment } from "@/components/NewChallengerFx";
+import { FinalRound, finaleTabVisible } from "@/components/FinalRound";
+import { useArcadeScore } from "@/hooks/useArcadeScore";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import {
   useArcadeLadder,
@@ -14,7 +16,6 @@ import {
 } from "@/hooks/useCanvasserArcade";
 import { captureMorningRank } from "@/hooks/useWrapData";
 import { haptic } from "@/lib/arcade-fx";
-import { BOSS_HP } from "@/lib/canvasserPay";
 import { HOURLY_BASE, HOURLY_MID, HOURLY_TOP, POINTS_TIER_MID, POINTS_TIER_TOP } from "@/lib/pay";
 import { useQuery } from "@tanstack/react-query";
 import { getDispatchProduction } from "@/lib/dispatch.functions";
@@ -26,9 +27,9 @@ type Metric = "pts" | "vol" | "lds";
 
 /**
  * The canvasser-facing arcade high-score hall: a top-3 PODIUM over a ranked
- * high-score table, plus Van Wars. The Month tab carries the $100K Boss meter
- * and a Points / "Bonus Race · $" toggle — the old separate Bonus tab, folded
- * into Month (2026-10-05) so the $100K boss has exactly one home. The live
+ * high-score table, plus Van Wars. The Month tab carries a Points / "Volume ·
+ * $" toggle — the old separate Bonus tab, folded into Month (2026-10-05; the
+ * $100K Boss itself retired with the role-cards plan 12/7). The live
  * credited sale $ and lead count ride alongside points on EVERY row and tab
  * (the old "PTS → $ → LEADS" line, restored 2026-10-07 on owner relay of
  * Ernie's ask: the van gets hyped seeing the money and leads tick when someone
@@ -40,20 +41,19 @@ type Metric = "pts" | "vol" | "lds";
  * own Paycheck card, never on a peer's row.
  */
 
-type Tab = "day" | "week" | "month";
+type Tab = "day" | "week" | "month" | "finale";
 
 const fmtVol = (n: number) =>
   n >= 10_000 ? `$${Math.round(n / 1000)}K` : `$${Math.round(n).toLocaleString()}`;
 const firstName = (name: string) => name.split(" ")[0];
-const bonusCount = (vol: number) => Math.floor(Math.max(0, vol) / BOSS_HP);
 
 // useLayoutEffect warns during SSR; fall back to useEffect on the server.
 const useIsoLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect;
 
 export function CanvasserLeaderboard() {
   const { user, previewCanvasserId } = useAuth();
-  // View As canvasser pick: the highlighted "you" row, BossMeter and rank
-  // haptics follow the picked player — reads + local effects only.
+  // View As canvasser pick: the highlighted "you" row and rank haptics
+  // follow the picked player — reads + local effects only.
   const selfId = previewCanvasserId ?? user?.id;
   const cartoons = useRepCartoons().data;
   const reduced = usePrefersReducedMotion();
@@ -71,8 +71,17 @@ export function CanvasserLeaderboard() {
   // doors (the ladder hook already ranks the day range that way — points
   // credit sits to the APPOINTMENT day, which zeroed out hot setters).
   const metric: Metric = moneyMode ? "vol" : tab === "day" ? "lds" : "pts";
-  const range: RangeKey = tab;
+  const range: RangeKey = tab === "finale" ? "month" : tab;
   const { rows: ptsRows, self, loading } = useArcadeLadder(range);
+  // FINAL ROUND (Tier 3): the tab exists only while score_v2 is live AND the
+  // owner has set the finale window in ArcadeRulesAdmin — dormant until then.
+  const arcade = useArcadeScore(selfId);
+  const showFinale = finaleTabVisible(arcade.enabled, arcade.rules);
+  // If the owner pulls the finale (or the flag) while someone sits on the
+  // tab, fall back to Today instead of stranding them on a hidden tab.
+  useEffect(() => {
+    if (tab === "finale" && !showFinale) setTab("day");
+  }, [tab, showFinale]);
 
   // The $ "Bonus Race" ranks by money (the $100K race); every other view keeps
   // the ladder's own order (points, or leads-set on Today). The Rookie league
@@ -106,6 +115,13 @@ export function CanvasserLeaderboard() {
   const prevRank = useRef(new Map<string, number>());
   const prevVol = useRef(new Map<string, number>());
   const [flash, setFlash] = useState<Record<string, "up" | "down" | "coin">>({});
+  // SF2 versus screen when YOUR row crosses someone (engagement audit
+  // 2026-11-03). Rides this same rank diff — zero new realtime. Guards:
+  // never on a view switch (reordering isn't a result), 90s cooldown so a
+  // flip-flopping tie can't strobe the overlay.
+  const [challenger, setChallenger] = useState<ChallengerMoment | null>(null);
+  const challengerView = useRef<string | null>(null);
+  const challengerAt = useRef(0);
   useEffect(() => {
     const next: Record<string, "up" | "down" | "coin"> = {};
     rows.forEach((r, i) => {
@@ -122,14 +138,41 @@ export function CanvasserLeaderboard() {
     });
     prevRank.current = rm;
     prevVol.current = vm;
+    const view = `${tab}:${moneyMode}:${league}`;
+    const sameView = challengerView.current === view;
+    challengerView.current = view;
     if (Object.keys(next).length > 0) {
       // A light buzz when YOUR row moves or banks a sale (haptics pref gated).
       if (selfId && next[selfId]) haptic(next[selfId] === "up" ? 20 : 15);
+      const selfMove = selfId ? next[selfId] : undefined;
+      if (
+        sameView &&
+        selfId &&
+        (selfMove === "up" || selfMove === "down") &&
+        Date.now() - challengerAt.current > 90_000
+      ) {
+        const i = rows.findIndex((r) => r.id === selfId);
+        // The rival is who you just traded places with: the row now directly
+        // behind you (up) or ahead of you (down).
+        const rival = i >= 0 ? rows[selfMove === "up" ? i + 1 : i - 1] : undefined;
+        if (rival) {
+          challengerAt.current = Date.now();
+          setChallenger({
+            direction: selfMove,
+            selfName: rows[i].name,
+            selfCartoon: cartoonFor(cartoons, rows[i].name),
+            rivalName: rival.name,
+            rivalCartoon: cartoonFor(cartoons, rival.name),
+            deficit:
+              selfMove === "down" ? Math.max(1, Math.ceil(rival.pts - rows[i].pts) + 1) : undefined,
+          });
+        }
+      }
       setFlash((f) => ({ ...f, ...next }));
       const t = setTimeout(() => setFlash({}), 2600);
       return () => clearTimeout(t);
     }
-  }, [rows, selfId]);
+  }, [rows, selfId, tab, moneyMode, league, cartoons]);
 
   // Remember today's rank the first time they look, so the Daily Wrap can show
   // the morning → night climb. Only the live "Today" standing counts as morning.
@@ -195,6 +238,7 @@ export function CanvasserLeaderboard() {
 
   return (
     <div className="space-y-4">
+      {challenger && <NewChallengerFx moment={challenger} onDone={() => setChallenger(null)} />}
       {/* SOLO | VAN WARS — the top-level switch */}
       <div className="flex gap-1.5 rounded-xl border border-border bg-surface p-1.5">
         {(["solo", "vanwars"] as const).map((m) => (
@@ -217,14 +261,15 @@ export function CanvasserLeaderboard() {
         <VanWarsRace />
       ) : (
         <>
-          {/* Range tabs */}
+          {/* Range tabs (+ FINAL ROUND while the tournament is configured) */}
           <div className="flex flex-wrap gap-1 rounded-lg border border-border bg-surface p-1">
             {(
               [
                 ["day", "Today"],
                 ["week", "Week"],
                 ["month", "Month"],
-              ] as const
+                ...(showFinale ? ([["finale", "Final Round"]] as const) : []),
+              ] as readonly (readonly [Tab, string])[]
             ).map(([k, label]) => (
               <button
                 key={k}
@@ -232,8 +277,12 @@ export function CanvasserLeaderboard() {
                 onClick={() => setTab(k)}
                 className={`min-h-11 flex-1 rounded-md px-3 py-1.5 font-display text-[10px] uppercase tracking-widest transition md:min-h-0 ${
                   tab === k
-                    ? "bg-[color-mix(in_oklab,var(--neon)_15%,transparent)] text-neon shadow-[0_0_18px_-4px_var(--neon)]"
-                    : "text-muted-foreground hover:text-foreground"
+                    ? k === "finale"
+                      ? "bg-[color-mix(in_oklab,var(--kombat-red)_20%,transparent)] text-[var(--kombat-gold)] shadow-[0_0_18px_-4px_var(--kombat-red)]"
+                      : "bg-[color-mix(in_oklab,var(--neon)_15%,transparent)] text-neon shadow-[0_0_18px_-4px_var(--neon)]"
+                    : k === "finale"
+                      ? "text-[var(--kombat-gold)]/80 hover:text-[var(--kombat-gold)]"
+                      : "text-muted-foreground hover:text-foreground"
                 }`}
               >
                 {label}
@@ -242,38 +291,39 @@ export function CanvasserLeaderboard() {
           </div>
 
           {/* Leagues — Main / Rookies / Risers (Phase 4 §5) */}
-          <div className="flex gap-1 rounded-lg border border-border bg-surface p-1">
-            {(
-              [
-                ["main", "Main"],
-                ["rookies", "Rookies"],
-                ["risers", "Risers"],
-              ] as const
-            ).map(([k, label]) => (
-              <button
-                key={k}
-                type="button"
-                onClick={() => setLeague(k)}
-                className={`min-h-11 flex-1 rounded-md px-3 py-1.5 font-display text-[10px] uppercase tracking-widest transition md:min-h-0 ${
-                  league === k
-                    ? "bg-[color-mix(in_oklab,var(--accent)_18%,transparent)] text-[var(--accent)] shadow-[0_0_18px_-4px_var(--accent)]"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
+          {tab !== "finale" && (
+            <div className="flex gap-1 rounded-lg border border-border bg-surface p-1">
+              {(
+                [
+                  ["main", "Main"],
+                  ["rookies", "Rookies"],
+                  ["risers", "Risers"],
+                ] as const
+              ).map(([k, label]) => (
+                <button
+                  key={k}
+                  type="button"
+                  onClick={() => setLeague(k)}
+                  className={`min-h-11 flex-1 rounded-md px-3 py-1.5 font-display text-[10px] uppercase tracking-widest transition md:min-h-0 ${
+                    league === k
+                      ? "bg-[color-mix(in_oklab,var(--accent)_18%,transparent)] text-[var(--accent)] shadow-[0_0_18px_-4px_var(--accent)]"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
 
-          {/* Month view carries the $100K boss + the points/$ ranking toggle. */}
+          {/* Month view carries the points/$ ranking toggle. */}
           {tab === "month" && (
             <>
-              {selfId && <BossMeter userId={selfId} />}
               <div className="flex gap-1 rounded-lg border border-border bg-surface p-1">
                 {(
                   [
                     ["pts", "Points"],
-                    ["bonus", "Bonus Race · $"],
+                    ["bonus", "Volume · $"],
                   ] as const
                 ).map(([k, label]) => (
                   <button
@@ -293,7 +343,9 @@ export function CanvasserLeaderboard() {
             </>
           )}
 
-          {league === "risers" ? (
+          {tab === "finale" ? (
+            <FinalRound selfId={selfId} />
+          ) : league === "risers" ? (
             <RisersBoard selfId={selfId} />
           ) : loading ? (
             <ArcadeSkeleton className="h-64 w-full" />
@@ -327,7 +379,6 @@ export function CanvasserLeaderboard() {
                 selfId={selfId}
                 cartoons={cartoons}
                 metric={metric}
-                showBonuses={tab === "month"}
                 reduced={reduced}
               />
 
@@ -337,7 +388,7 @@ export function CanvasserLeaderboard() {
                   <header className="flex items-center justify-between border-b border-border px-4 py-3">
                     <h2 className="font-display text-xs uppercase tracking-widest text-neon">
                       {metric === "vol"
-                        ? "Bonus Race · $"
+                        ? "Volume · $"
                         : metric === "lds"
                           ? "Leads Set Today"
                           : "High Scores · Pts"}
@@ -397,16 +448,13 @@ function Podium({
   selfId,
   cartoons,
   metric,
-  showBonuses = false,
   reduced,
 }: {
   rows: LadderRow[];
   selfId: string | undefined;
   cartoons: Map<string, { name: string; portrait: string | null; full: string | null }> | undefined;
-  /** The hero number: points, Bonus-Race $, or Today's leads set. */
+  /** The hero number: points, Volume $, or Today's leads set. */
   metric: Metric;
-  /** Month tab: each top-3's banked $1,500 chests ride under the name. */
-  showBonuses?: boolean;
   reduced: boolean;
 }) {
   // Visual order: #2 left, #1 center (tallest), #3 right.
@@ -459,13 +507,6 @@ function Podium({
                     ? `${r.ld} ld${r.ld === 1 ? "" : "s"}`
                     : `${r.pts} pts`}
               </span>
-              {/* Month podium: banked $1,500 chests, in dollars not mystery
-                  icons (Phase 4 §6) */}
-              {showBonuses && bonusCount(r.vol) > 0 && (
-                <span className="font-display text-[10px] tabular-nums text-[var(--kombat-gold)]">
-                  {bonusCount(r.vol)} × $1,500
-                </span>
-              )}
               {/* The non-ranking metrics ride under the hero number so the
                   top spots show the money and leads the moment they land. A $0 /
                   0-lead part drops out so a fresh podium stays clean. */}
@@ -515,7 +556,6 @@ function ScoreRow({
   metric: Metric;
   reduced: boolean;
 }) {
-  const bonuses = bonusCount(r.vol);
   return (
     <li
       data-row-id={r.id}
@@ -593,11 +633,6 @@ function ScoreRow({
                 {r.lds} lds
               </span>
             </>
-          )}
-          {bonuses > 0 && (
-            <span className="text-[var(--kombat-gold)]" title={`${bonuses} × $1,500 bonus`}>
-              🪙×{bonuses}
-            </span>
           )}
           {/* The S/A/B sit GRADE is retired from canvasser UI (Phase 4 §1);
               the honest % stays in the sub-line below. */}

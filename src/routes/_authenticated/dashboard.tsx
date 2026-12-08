@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { createFileRoute, Link, Navigate } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
-import { isAdminRole } from "@/lib/roles";
+import { isAdminRole, isOfficeWorkerRole } from "@/lib/roles";
 import { destinationByRole } from "@/lib/redirect-by-role";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRealtimeInvalidate } from "@/hooks/useRealtimeInvalidate";
@@ -21,6 +21,7 @@ import {
 } from "@/components/arcade";
 import { LiveLeadCounter } from "@/components/LiveLeadCounter";
 import { CommandCenter } from "@/components/CommandCenter";
+import { ActiveJobsCommand } from "@/components/ActiveJobsCommand";
 import { HistoricalImporter } from "@/components/HistoricalImporter";
 import { PayrollLedger } from "@/components/PayrollLedger";
 import { TimesheetEditor } from "@/components/TimesheetEditor";
@@ -44,6 +45,7 @@ import { TimeClock } from "@/components/TimeClock";
 import { TimeClockReviewQueue } from "@/components/TimeClockReviewQueue";
 import { VanClockConsole } from "@/components/VanClockConsole";
 import { DayOffQueue } from "@/components/DayOffQueue";
+import { DayOffRequestCard } from "@/components/DayOffRequestCard";
 import { ObjectionReviewPanel } from "@/components/ObjectionReviewPanel";
 import { CoachTriggersCard } from "@/components/CoachTriggersCard";
 import { CaptainVanWarsCard } from "@/components/CaptainVanWarsCard";
@@ -51,6 +53,7 @@ import { ShoutoutComposer } from "@/components/ShoutoutComposer";
 import { BountyComposer } from "@/components/BountyComposer";
 import { ArenaMode } from "@/components/ArenaMode";
 import { PushAlertsCard } from "@/components/PushAlertsCard";
+import { ArcadeRulesAdmin } from "@/components/ArcadeRulesAdmin";
 import { FormerBadge } from "@/components/FormerBadge";
 import { useTodayLeads } from "@/hooks/useTodayLeads";
 import { useDateRange } from "@/hooks/useDateRange";
@@ -135,6 +138,8 @@ function Dashboard() {
   if (role === "bookkeeper") return <Navigate to="/reports" search={{ tab: "exports" }} replace />;
   // HR's home is the full timesheet/attendance editor (owner ask 2026-10-15).
   if (role === "hr") return <HrDashboard />;
+  // Office workers' home is the Office Portal (clock + time off).
+  if (isOfficeWorkerRole(role)) return <Navigate to="/office" search={{ tab: "clock" }} replace />;
   if (role === "captain")
     return <CaptainDashboard teamId={teamId} visibility={!!settings?.global_visibility} />;
   return user?.id ? (
@@ -309,6 +314,7 @@ function VisibilityChip({ on }: { on: boolean }) {
  *  elsewhere (?week=&person=) land the same way they do for Admins. */
 function HrDashboard() {
   const { week, person } = Route.useSearch();
+  const { user } = useAuth();
   return (
     <div className="space-y-4 md:space-y-6">
       <h1 className="font-display text-lg md:text-2xl text-foreground">TIME &amp; ATTENDANCE</h1>
@@ -316,6 +322,14 @@ function HrDashboard() {
         title="Alerts on this device"
         description="One switch: flagged punches and day-off requests ping you here once it's on."
       />
+      {/* HR punches a clock too (owner ask 2026-11-23: office staff clock in;
+          the hr role can't also hold `office`, so her clock lives here). */}
+      {user?.id ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <TimeClock userId={user.id} />
+          <DayOffRequestCard userId={user.id} />
+        </div>
+      ) : null}
       <TimesheetEditor
         key={`${week ?? ""}|${person ?? ""}`}
         initial={week || person ? { week, person } : undefined}
@@ -435,6 +449,9 @@ function OwnerDashboard({ visibility }: { visibility: boolean }) {
             title="Alerts on this device"
             description="One switch per device: flagged punches, Objection Dojo submissions, and sale KA-CHINGs all ping you here once it's on."
           />
+          {/* Arcade Score v2 — the canvasser points economy, live-tunable
+              (engagement audit 2026-11-03). The switch is the master flag. */}
+          <ArcadeRulesAdmin />
           <WeeklyScheduleSettings />
           <CompanySettingsPanel />
         </TabsContent>
@@ -671,6 +688,11 @@ function CaptainDashboard({ teamId, visibility }: { teamId: string | null; visib
       ) : (
         <NoVanCard />
       )}
+
+      {/* "10 doors around every active job" (owner ask 2026-11-04): every
+          In Progress Tidal job with this week's door count inside its ring,
+          plus the captain's on-demand Monday refresh. */}
+      <ActiveJobsCommand />
 
       {van && (
         <>

@@ -114,7 +114,7 @@ export async function renderShareCard(d: ShareCardData): Promise<Blob> {
     ["SITS", String(d.sits), GREEN],
     ["SIT RATE", d.sitRateLabel, CYAN],
     ["SALES", d.salesLabel, GOLD],
-    ["BONUS", d.bonusLabel, PINK],
+    ["POINTS", d.bonusLabel, PINK],
   ];
   const tileW = W - 200;
   const tileH = 150;

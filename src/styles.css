@@ -744,6 +744,17 @@
 .turf-popup .nm-pop-btn-danger:hover {
   background: color-mix(in oklab, var(--destructive) 24%, transparent);
 }
+/* Quiet secondary variant (open full assignment history) — pairs under the
+   assign button, so a tighter gap and muted chrome. */
+.turf-popup .nm-pop-btn-quiet {
+  margin-top: 6px;
+  border-color: var(--border);
+  background: transparent;
+  color: var(--muted-foreground);
+}
+.turf-popup .nm-pop-btn-quiet:hover {
+  background: color-mix(in oklab, var(--foreground) 8%, transparent);
+}
 .turf-popup .nm-pop-btn:disabled {
   opacity: 0.45;
   cursor: default;
@@ -1598,4 +1609,205 @@ html.sun-mode:not(.dark) {
 }
 .money-shake {
   animation: money-shake 2.4s ease-in-out infinite;
+}
+
+/* ── November Kombat cash-back skin (owner 2026-11-01) ──────────────────
+   The launch poster's treatment, in-app: metallic gold-foil lettering,
+   a casino-marquee bulb frame, a sweeping gloss on the money cards and
+   the poster's deep-navy halftone backdrop. Kombat's palette is
+   deliberately constant across light/dark, so these use literal golds. */
+
+@utility gold-foil-text {
+  background-image: linear-gradient(
+    180deg,
+    #fff7d0 8%,
+    #ffd23e 38%,
+    #c8901a 55%,
+    #ffd23e 70%,
+    #7a4d00 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+@keyframes kombat-marquee-twinkle {
+  0%,
+  100% {
+    opacity: 0.9;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+@utility kombat-marquee {
+  position: relative;
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 3px;
+    pointer-events: none;
+    z-index: 30;
+    background-image:
+      radial-gradient(
+        circle at 13px 6px,
+        #fff7d0 2.2px,
+        rgb(255 210 62 / 0.8) 3.2px,
+        rgb(255 210 62 / 0.18) 6px,
+        transparent 8px
+      ),
+      radial-gradient(
+        circle at 13px 6px,
+        #fff7d0 2.2px,
+        rgb(255 210 62 / 0.8) 3.2px,
+        rgb(255 210 62 / 0.18) 6px,
+        transparent 8px
+      ),
+      radial-gradient(
+        circle at 6px 13px,
+        #fff7d0 2.2px,
+        rgb(255 210 62 / 0.8) 3.2px,
+        rgb(255 210 62 / 0.18) 6px,
+        transparent 8px
+      ),
+      radial-gradient(
+        circle at 6px 13px,
+        #fff7d0 2.2px,
+        rgb(255 210 62 / 0.8) 3.2px,
+        rgb(255 210 62 / 0.18) 6px,
+        transparent 8px
+      );
+    background-repeat: repeat-x, repeat-x, repeat-y, repeat-y;
+    background-size:
+      26px 12px,
+      26px 12px,
+      12px 26px,
+      12px 26px;
+    background-position:
+      top left,
+      bottom left,
+      top left,
+      top right;
+    animation: kombat-marquee-twinkle 2.6s ease-in-out infinite;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    &::after {
+      animation: none;
+    }
+  }
+}
+
+@keyframes kombat-cash-shine {
+  0% {
+    transform: translateX(-180%) rotate(16deg);
+  }
+  100% {
+    transform: translateX(460%) rotate(16deg);
+  }
+}
+@utility kombat-cash-shine {
+  position: relative;
+  overflow: hidden;
+  &::before {
+    content: "";
+    position: absolute;
+    top: -60%;
+    bottom: -60%;
+    left: 0;
+    width: 34%;
+    pointer-events: none;
+    background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.14), transparent);
+    animation: kombat-cash-shine 4.5s ease-in-out infinite;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    &::before {
+      display: none;
+    }
+  }
+}
+
+@utility kombat-cash-backdrop {
+  background:
+    radial-gradient(rgb(120 150 255 / 0.1) 1px, transparent 1.4px) 0 0 / 12px 12px,
+    radial-gradient(640px 320px at 50% -40px, rgb(40 70 220 / 0.5), transparent 70%),
+    linear-gradient(118deg, #04071c 0%, #0b1140 46%, #16227a 78%, #0b1140 100%);
+}
+
+/* FINISH HIM — the belt ladder's striking-distance state: a blood-red
+   pulse on the carrot when the next rung is within 25 pts. */
+@keyframes kombat-finish-him {
+  0%,
+  100% {
+    box-shadow: 0 0 10px -2px color-mix(in oklab, var(--kombat-red) 70%, transparent);
+    background: color-mix(in oklab, var(--kombat-red) 14%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 26px -2px color-mix(in oklab, var(--kombat-red) 95%, transparent);
+    background: color-mix(in oklab, var(--kombat-red) 26%, transparent);
+  }
+}
+@utility kombat-finish-him {
+  animation: kombat-finish-him 1.1s ease-in-out infinite;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+    background: color-mix(in oklab, var(--kombat-red) 18%, transparent);
+  }
+}
+
+/* ───────────────────────── Spinning fighter ─────────────────────────
+   The character-select turntable (owner mandate 2026-11-02): wherever a
+   player is looking at THEIR individual stats — marketing, canvassing,
+   sales — their full-body fighter slowly spins beside the numbers, like a
+   video game. The stage supplies perspective; the card does one lazy
+   rotateY loop. Backface stays visible on purpose: the mirrored pass reads
+   as the character turning. Reduced motion parks the fighter face-on. */
+@keyframes fighter-spin {
+  from {
+    transform: rotateY(0deg);
+  }
+  to {
+    transform: rotateY(360deg);
+  }
+}
+@utility fighter-spin-stage {
+  perspective: 520px;
+}
+@utility fighter-spin {
+  animation: fighter-spin 7s linear infinite;
+  transform-style: preserve-3d;
+  will-change: transform;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+/* The glowing floor disc under the spinning fighter — tinted per side via
+   --pedestal-color (neon for the field, gold for Kombat). */
+@keyframes fighter-pedestal {
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: translateX(-50%) scaleX(1);
+  }
+  50% {
+    opacity: 0.9;
+    transform: translateX(-50%) scaleX(1.12);
+  }
+}
+@utility fighter-pedestal {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  pointer-events: none;
+  border-radius: 9999px;
+  background: radial-gradient(
+    ellipse at center,
+    color-mix(in oklab, var(--pedestal-color, var(--neon)) 55%, transparent),
+    transparent 72%
+  );
+  animation: fighter-pedestal 3.2s ease-in-out infinite;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+    opacity: 0.55;
+  }
 }
