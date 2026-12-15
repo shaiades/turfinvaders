@@ -70,7 +70,7 @@ export function ZipCaptainAssigner({
   }
 
   return (
-    <ArcadePanel title="Assign ZIPs to a Captain">
+    <ArcadePanel title="Assign ZIPs to a Mentor">
       <div className="space-y-5">
         {/* ---- Section 1 ---- */}
         <div className="space-y-2.5">
@@ -79,7 +79,7 @@ export function ZipCaptainAssigner({
           </div>
           {captains.length === 0 ? (
             <div className="text-sm text-muted-foreground">
-              No captains on the roster yet — promote one in Manage Players first.
+              No mentors on the roster yet — promote one in Manage Players first.
             </div>
           ) : (
             <div className="flex flex-wrap gap-2">
@@ -159,7 +159,7 @@ export function ZipCaptainAssigner({
                 const theirs = !!captainId && current?.captain_id === captainId;
                 const movingFrom =
                   current && current.captain_id !== captainId
-                    ? (current.captain?.display_name ?? "another captain")
+                    ? (current.captain?.display_name ?? "another mentor")
                     : null;
                 return (
                   <span
@@ -231,7 +231,7 @@ export function ZipCaptainAssigner({
             {saving
               ? "Assigning…"
               : !captainId
-                ? "Pick a captain first"
+                ? "Pick a mentor first"
                 : toWrite.length === 0
                   ? "Add ZIP codes above"
                   : `Assign ${toWrite.length} ZIP${toWrite.length === 1 ? "" : "s"} to ${firstName}`}

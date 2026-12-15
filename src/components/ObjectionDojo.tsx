@@ -176,7 +176,7 @@ export function ObjectionDojo({ drillKey }: { drillKey?: string }) {
         </h2>
         <p className="mt-1 text-xs text-muted-foreground">
           The six objections you actually hear at the door. Drill the comeback, record your take,
-          watch how others crush it. Your Captain, a Manager, or the Owner approves — an approved
+          watch how others crush it. Your Mentor, a Manager, or the Owner approves — an approved
           drill is +1 arcade point (max 3 a week) and hits the Street Feed.
         </p>
       </div>
@@ -470,7 +470,7 @@ function RecordAttemptDialog({
         toast.success("Model take saved — it's live on the card");
         qc.invalidateQueries({ queryKey: ["objections"] });
       } else {
-        toast.success("Attempt submitted — your Captain, a Manager, or the Owner will review it");
+        toast.success("Attempt submitted — your Mentor, a Manager, or the Owner will review it");
         qc.invalidateQueries({ queryKey: ["objection_attempts"] });
       }
       onClose();

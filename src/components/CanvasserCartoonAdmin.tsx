@@ -130,7 +130,7 @@ export function CanvasserCartoonAdmin() {
 
   return (
     <ArcadePanel
-      title="Canvasser fighters (admin)"
+      title="CD Rep fighters (admin)"
       faction="kombat"
       status={list.isError ? "alert" : "good"}
       headline={
@@ -158,7 +158,7 @@ export function CanvasserCartoonAdmin() {
     >
       {list.isError ? (
         <p className="text-sm text-muted-foreground">
-          Couldn't load canvasser fighters — {String((list.error as Error).message)}. Has the
+          Couldn't load CD Rep fighters — {String((list.error as Error).message)}. Has the
           canvasser_photos migration been applied?
         </p>
       ) : (

@@ -75,14 +75,16 @@ export function DayOffRequestCard({ userId }: { userId: string }) {
                 >
                   {r.status}
                 </span>
-                {(r.status === "pending" || (r.status === "approved" && r.absence_date >= today)) && (
+                {(r.status === "pending" ||
+                  (r.status === "approved" && r.absence_date >= today)) && (
                   <button
                     type="button"
                     disabled={cancel.isPending}
                     onClick={() =>
                       cancel.mutate(r.id, {
                         onSuccess: () => toast.success("Cancelled"),
-                        onError: (e: Error) => toast.error("Couldn't cancel", { description: e.message }),
+                        onError: (e: Error) =>
+                          toast.error("Couldn't cancel", { description: e.message }),
                       })
                     }
                     className="min-h-11 md:min-h-7 px-1.5 text-[9px] font-display uppercase tracking-widest text-muted-foreground hover:text-destructive"
@@ -111,7 +113,7 @@ export function DayOffRequestCard({ userId }: { userId: string }) {
               Request a day off
             </DialogTitle>
             <DialogDescription>
-              Your captain gets a ping and approves or denies it — you'll get the answer as a
+              Your mentor gets a ping and approves or denies it — you'll get the answer as a
               notification.
             </DialogDescription>
           </DialogHeader>
@@ -156,7 +158,11 @@ export function DayOffRequestCard({ userId }: { userId: string }) {
             </label>
           </div>
           <DialogFooter className="gap-2">
-            <Button variant="outline" className="min-h-11 md:min-h-9" onClick={() => setOpen(false)}>
+            <Button
+              variant="outline"
+              className="min-h-11 md:min-h-9"
+              onClick={() => setOpen(false)}
+            >
               Cancel
             </Button>
             <Button
@@ -168,7 +174,7 @@ export function DayOffRequestCard({ userId }: { userId: string }) {
                     onSuccess: (res) => {
                       if (res.ok > 0) {
                         toast.success("Request sent", {
-                          description: "Your captain will get a ping to approve it.",
+                          description: "Your mentor will get a ping to approve it.",
                         });
                         setOpen(false);
                         setNote("");

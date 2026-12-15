@@ -25,7 +25,7 @@ export function ReasonDialog({
   confirmLabel = "Save",
   destructive = false,
   pending = false,
-  placeholder = 'e.g. "forgot to punch out — confirmed 4:30 PM with the captain"',
+  placeholder = 'e.g. "forgot to punch out — confirmed 4:30 PM with the mentor"',
   footer = "Goes on the audit trail with your name and the before/after times.",
   onSubmit,
 }: {
@@ -64,9 +64,7 @@ export function ReasonDialog({
           placeholder={placeholder}
           className="text-base md:text-sm min-h-20"
         />
-        <div className="text-[10px] uppercase tracking-widest text-muted-foreground">
-          {footer}
-        </div>
+        <div className="text-[10px] uppercase tracking-widest text-muted-foreground">{footer}</div>
         <DialogFooter className="gap-2">
           <Button
             variant="outline"

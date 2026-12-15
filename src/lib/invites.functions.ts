@@ -80,7 +80,7 @@ async function assertInviteAllowed(context: AdminCtx, targetUserId: string) {
   const callerIsOwner = callerRoles.includes("owner");
   const callerIsAdmin = callerRoles.includes("office_staff");
   if (!callerIsOwner && !callerIsAdmin && !callerRoles.includes("captain")) {
-    throw new Error("Only Owners, Admins, and Captains can invite players.");
+    throw new Error("Only Owners, Admins, and Mentors can invite players.");
   }
 
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -110,7 +110,7 @@ async function assertInviteAllowed(context: AdminCtx, targetUserId: string) {
     targetRoles.some((r) => !LIMITED_CREATABLE_ROLES.includes(r as AppRole))
   ) {
     throw new Error(
-      "Captains can invite Canvassers and Sales Reps — ask an Owner or Admin for this player.",
+      "Mentors can invite CD Reps and Sales Reps — ask an Owner or Admin for this player.",
     );
   }
   return { supabaseAdmin, profile, callerIsOwner, targetRoles };
@@ -234,7 +234,7 @@ async function inviteAsNewLogin(
     caller.targetRoles.some((r) => !LIMITED_CREATABLE_ROLES.includes(r as AppRole))
   ) {
     throw new Error(
-      "Only Owners can invite players above the Canvasser / Sales Rep tier — ask an Owner to send this one.",
+      "Only Owners can invite players above the CD Rep / Sales Rep tier — ask an Owner to send this one.",
     );
   }
 
@@ -358,7 +358,7 @@ export const createPersonWithInvite = createServerFn({ method: "POST" })
       !callerRoles.includes("office_staff") &&
       !callerRoles.includes("captain")
     ) {
-      throw new Error("Only Owners, Managers, or Captains can add new people.");
+      throw new Error("Only Owners, Managers, or Mentors can add new people.");
     }
     if (!roleCreatableBy(callerRoles, data.role)) {
       throw new Error("Your role can't create accounts at that tier.");

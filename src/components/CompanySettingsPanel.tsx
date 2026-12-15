@@ -40,7 +40,7 @@ export function CompanySettingsPanel() {
         <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
           <div>
             <p className="text-sm">
-              When ON, Captains can view other teams' dashboards and Canvassers can view peer profiles & stats.
+              When ON, Mentors can view other teams' dashboards and CD Reps can view peer profiles & stats.
               When OFF, everyone is scoped to their own team / own dashboard.
             </p>
             <p className="text-xs text-muted-foreground mt-2">

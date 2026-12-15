@@ -158,7 +158,7 @@ export function VanWarsRace() {
   }, [calloutKey]);
   const fireCallout = (line: string) => {
     if (calloutUsed || !leader) return;
-    fireSpray(line, leader.color, "Captain callout");
+    fireSpray(line, leader.color, "Mentor callout");
     setCalloutUsed(true);
     try {
       localStorage.setItem(calloutKey, "1");
@@ -482,7 +482,7 @@ export function VanWarsRace() {
           <div className="font-display text-[9px] uppercase tracking-[0.2em] text-muted-foreground">
             {calloutUsed
               ? "Callout fired — back tomorrow"
-              : "Captain callout · one a day, at the leader"}
+              : "Mentor callout · one a day, at the leader"}
           </div>
           <div className="flex flex-wrap gap-2">
             {CALLOUTS.map((c) => (

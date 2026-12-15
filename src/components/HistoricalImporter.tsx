@@ -308,7 +308,7 @@ export function HistoricalImporter({
         });
       } else {
         toast.success("Database write complete", {
-          description: `+${res.created_profiles} canvassers · ${res.updated_logs} daily_logs rows · ${res.inserted_sales} sales`,
+          description: `+${res.created_profiles} CD Reps · ${res.updated_logs} daily_logs rows · ${res.inserted_sales} sales`,
         });
         if ((res.van_lock_skips ?? 0) > 0) {
           toast.warning(

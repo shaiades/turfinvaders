@@ -198,7 +198,7 @@ Deno.serve(async (req) => {
     targets = [user_id].filter((id) => id !== requested_by);
     payload = {
       title: "Absence recorded",
-      body: `You were marked ${label} for ${absence_date}. Wrong? Tell your captain or manager.`,
+      body: `You were marked ${label} for ${absence_date}. Wrong? Tell your mentor or manager.`,
       url: "/dashboard",
       tag: `day-off-${request_id}`,
     };
@@ -214,7 +214,7 @@ Deno.serve(async (req) => {
           }
         : {
             title: "Day off denied",
-            body: `${absence_date} · ${deny_reason ?? "see your captain"}`,
+            body: `${absence_date} · ${deny_reason ?? "see your mentor"}`,
             url: "/dashboard",
             tag: `day-off-${request_id}`,
           };

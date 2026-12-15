@@ -573,8 +573,8 @@ export function AppShell({ children }: { children: ReactNode }) {
                 className="bg-surface border border-border rounded px-2 py-1.5 min-h-11 md:min-h-9 text-base md:text-xs font-medium focus:outline-none focus:ring-1 focus:ring-[var(--neon-magenta)]"
               >
                 <option value="owner">Owner</option>
-                <option value="captain">Captain</option>
-                <option value="canvasser">Canvasser</option>
+                <option value="captain">Mentor</option>
+                <option value="canvasser">CD Rep</option>
                 <option value="sales_rep">Sales Rep</option>
                 <option value="office_staff">Manager</option>
               </select>
@@ -587,7 +587,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                     );
                     applyCanvasserPick(picked ?? null);
                   }}
-                  aria-label="Preview as a specific canvasser"
+                  aria-label="Preview as a specific CD Rep"
                   className="bg-surface border border-border rounded px-2 py-1.5 min-h-11 md:min-h-9 text-base md:text-xs font-medium focus:outline-none focus:ring-1 focus:ring-[var(--neon-magenta)]"
                 >
                   <option value="">Yourself</option>

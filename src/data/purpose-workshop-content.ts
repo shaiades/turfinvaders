@@ -1830,7 +1830,7 @@ export const ERROR_COPY = {
     "We could not save that answer right now. Your response is still on this device. Please try again before leaving this page.",
   session_timeout: "Your session expired, but your saved progress is still here. Sign back in to continue.",
   unauthorized: "You do not have access to this part of Turf Invaders.",
-  canvasser: "My Purpose for canvassers is coming later. This first version is built for the sales team.",
+  canvasser: "My Purpose for CD Reps is coming later. This first version is built for the sales team.",
 } as const;
 
 /** §18.2 — the scoreboard's mandatory framing line. */

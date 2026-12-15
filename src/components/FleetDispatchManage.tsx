@@ -205,7 +205,7 @@ export function FleetDispatchManage({
       {!canManage && (
         <ArcadeCard className="p-3 flex items-center gap-2 text-xs text-muted-foreground border border-border">
           <Lock className="w-3.5 h-3.5" /> Read-only view. Van assignments and roster edits are
-          limited to Captains, Managers, and Owners.
+          limited to Mentors, Managers, and Owners.
         </ArcadeCard>
       )}
 
@@ -480,7 +480,7 @@ export function FleetDispatchManage({
           <div className="min-h-[120px] rounded-lg border border-dashed p-2 space-y-1.5 border-border">
             {unassigned.length === 0 ? (
               <div className="text-xs text-muted-foreground italic px-2 py-6 text-center">
-                All agents assigned to a van. New Monday.com canvassers land here automatically.
+                All agents assigned to a van. New Monday.com CD Reps land here automatically.
               </div>
             ) : (
               unassigned.map((p) => {
@@ -578,7 +578,7 @@ export function FleetDispatchManage({
               Archived Agents
             </DialogTitle>
             <DialogDescription>
-              Canvassers auto-archived after 14 days of inactivity. Historical data is preserved.
+              CD Reps auto-archived after 14 days of inactivity. Historical data is preserved.
               Reactivate to bring them back to The Bench.
             </DialogDescription>
           </DialogHeader>
@@ -732,7 +732,7 @@ function RosterRow({
         <span className="truncate">{name}</span>
         {isCaptain && (
           <span className="shrink-0 text-[9px] font-display uppercase tracking-widest px-1.5 py-0.5 rounded border border-accent/60 text-accent bg-accent/10">
-            Captain
+            Mentor
           </span>
         )}
         {locked && (

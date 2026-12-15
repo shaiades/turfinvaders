@@ -41,7 +41,7 @@ export function useZipAssignments(opts?: { enabled?: boolean }) {
 
 /** First name keeps the on-map pill short ("Jorge", not "Jorge Najera"). */
 const firstName = (name: string | null | undefined) =>
-  (name ?? "").trim().split(/\s+/)[0] || "Captain";
+  (name ?? "").trim().split(/\s+/)[0] || "Mentor";
 
 export function zipTintsFrom(rows: ZipAssignmentRow[] | undefined): Record<string, ZipTint> {
   const tints: Record<string, ZipTint> = {};

@@ -438,7 +438,7 @@ function ManagerTerritoryView({
     const groups = new Map<string, { name: string; zips: string[] }>();
     for (const r of zipZones.data ?? []) {
       const g = groups.get(r.captain_id) ?? {
-        name: r.captain?.display_name ?? "Captain",
+        name: r.captain?.display_name ?? "Mentor",
         zips: [],
       };
       g.zips.push(r.zip);
@@ -1274,7 +1274,7 @@ function ManagerTerritoryView({
         </div>
 
         {/* Daily Assignment Engine (owner ask 2026-12-02): the morning plan —
-            van → ZIP → canvasser → turf, with scores and peak knock windows.
+            van → ZIP → CD Rep → turf, with scores and peak knock windows.
             Run Now / enable toggle live here; the engine itself is the
             daily-area-assignment edge function on a 5:30 AM PT cron. */}
         {canAssign && <DailyAssignmentPanel />}
@@ -1294,7 +1294,7 @@ function ManagerTerritoryView({
                   zips,
                   captain_id,
                   captain_name:
-                    captains.find((c) => c.id === captain_id)?.display_name ?? "the captain",
+                    captains.find((c) => c.id === captain_id)?.display_name ?? "the mentor",
                 });
               }
             }}
@@ -1311,8 +1311,8 @@ function ManagerTerritoryView({
               {/* PR #247 removed Assign-ZIPs mode — the real flow is the map
                   rail's ZIP-borders toggle, then the ZIP's label pill. */}
               {canAssign
-                ? "No ZIPs assigned yet. Turn on ZIP code borders (map controls), zoom in until the ZIP label pills appear, then tap a pill to hand that ZIP to a captain."
-                : "No ZIPs assigned yet — a manager hands ZIPs to captains here."}
+                ? "No ZIPs assigned yet. Turn on ZIP code borders (map controls), zoom in until the ZIP label pills appear, then tap a pill to hand that ZIP to a mentor."
+                : "No ZIPs assigned yet — a manager hands ZIPs to mentors here."}
             </div>
           ) : (
             <ul className="space-y-2">
@@ -1511,7 +1511,7 @@ function ManagerTerritoryView({
           if (!zipTarget) return;
           const zip = zipTarget;
           const captain_name =
-            captains.find((c) => c.id === captainId)?.display_name ?? "the captain";
+            captains.find((c) => c.id === captainId)?.display_name ?? "the mentor";
           zipActions.assign.mutate(
             { zip, captain_id: captainId },
             {
@@ -1531,7 +1531,7 @@ function ManagerTerritoryView({
           sweepHistory.mutate({
             zips: [zipTarget],
             captain_id: zipTargetRow.captain_id,
-            captain_name: zipTargetRow.captain?.display_name ?? "the captain",
+            captain_name: zipTargetRow.captain?.display_name ?? "the mentor",
           });
           setZipTarget(null);
         }}

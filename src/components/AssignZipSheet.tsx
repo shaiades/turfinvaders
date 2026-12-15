@@ -89,8 +89,8 @@ export function AssignZipSheet({
           </SheetTitle>
           <SheetDescription>
             {view.current
-              ? `Zone captain: ${currentCaptainName ?? "assigned"} — tap another captain to hand it off.`
-              : "Unassigned — tap a captain to make this their zone."}
+              ? `Zone mentor: ${currentCaptainName ?? "assigned"} — tap another mentor to hand it off.`
+              : "Unassigned — tap a mentor to make this their zone."}
           </SheetDescription>
         </SheetHeader>
 
@@ -134,7 +134,7 @@ export function AssignZipSheet({
           ) : null}
           {captains.length === 0 ? (
             <div className="text-sm text-muted-foreground">
-              No captains on the roster yet — promote one in Manage Players first.
+              No mentors on the roster yet — promote one in Manage Players first.
             </div>
           ) : (
             captains.map((c) => {
@@ -169,7 +169,7 @@ export function AssignZipSheet({
                     <span className="block truncate text-sm text-foreground">{c.display_name}</span>
                     <span className="block text-[10px] uppercase tracking-widest text-muted-foreground">
                       {c.office_location ?? "—"}
-                      {isCurrent ? " · current zone captain" : ""}
+                      {isCurrent ? " · current zone mentor" : ""}
                     </span>
                   </span>
                   <MapPinned className="h-4 w-4 shrink-0" style={{ color }} />
@@ -192,7 +192,7 @@ export function AssignZipSheet({
               >
                 <History className="mr-1 h-4 w-4" />
                 {`Give ${count} historic area${count === 1 ? "" : "s"} to ${
-                  (currentCaptainName ?? "the zone captain").trim().split(/\s+/)[0]
+                  (currentCaptainName ?? "the zone mentor").trim().split(/\s+/)[0]
                 }`}
               </Button>
             )}
