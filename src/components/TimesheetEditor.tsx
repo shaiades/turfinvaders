@@ -1056,7 +1056,7 @@ export function TimesheetEditor({
             <Input
               value={filterUser}
               onChange={(e) => setFilterUser(e.target.value)}
-              placeholder="Filter by canvasser name…"
+              placeholder="Filter by CD Rep name…"
               className="max-w-xs"
             />
           </div>
@@ -1230,7 +1230,7 @@ export function TimesheetEditor({
               <table className="w-full text-sm">
                 <thead>
                   <tr className="text-[10px] font-display uppercase tracking-widest text-muted-foreground border-b border-border">
-                    <th className="text-left py-2 pr-3">Canvasser</th>
+                    <th className="text-left py-2 pr-3">CD Rep</th>
                     <th className="text-left py-2 pr-3">Date</th>
                     <th className="text-left py-2 pr-3">Clock In</th>
                     <th className="text-left py-2 pr-3">Lunch Out</th>

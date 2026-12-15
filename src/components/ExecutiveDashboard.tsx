@@ -78,9 +78,7 @@ function LiveDailyAction() {
       const [logsR, profilesR, vansR, rolesR, clockR] = await Promise.all([
         supabase
           .from("daily_logs")
-          .select(
-            "canvasser_id, team_id, leads_called_in, next_days, future_leads, no_demo",
-          )
+          .select("canvasser_id, team_id, leads_called_in, next_days, future_leads, no_demo")
           .eq("log_date", today),
         supabase.from("profiles").select("id, display_name, team_id, suspension_tracked"),
         supabase.from("teams").select("id, name, color"),
@@ -270,7 +268,7 @@ function ManualEntryBar() {
         </DialogHeader>
         <div className="space-y-4">
           <div className="space-y-1.5">
-            <Label>Canvasser</Label>
+            <Label>CD Rep</Label>
             <Select value={canvasserId} onValueChange={setCanvasserId}>
               <SelectTrigger>
                 <SelectValue placeholder="Select canvasser…" />
@@ -431,7 +429,7 @@ function RawDataTable() {
               <thead>
                 <tr className="text-left text-[10px] font-display uppercase tracking-widest text-muted-foreground">
                   <th className="px-3 py-2">Date</th>
-                  <th className="px-3 py-2">Canvasser</th>
+                  <th className="px-3 py-2">CD Rep</th>
                   <th className="px-3 py-2 text-right">Sits</th>
                   <th className="px-3 py-2 text-right">Sales</th>
                   <th className="px-3 py-2 text-right">No Demo</th>

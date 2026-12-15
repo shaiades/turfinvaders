@@ -225,5 +225,5 @@ export const HELP_STEP: TutorialStep = {
   id: "help",
   target: "help",
   title: "Need a refresher?",
-  body: "Tap ? on any screen to replay its tips. Anything they don't answer, your captain's got you. Now go take some turf. 🚀",
+  body: "Tap ? on any screen to replay its tips. Anything they don't answer, your mentor's got you. Now go take some turf. 🚀",
 };

@@ -305,9 +305,9 @@ export const getWeeklyPaychecks = createServerFn({ method: "POST" })
     const week_start = typeof o.week_start === "string" ? o.week_start : "";
     if (!/^\d{4}-\d{2}-\d{2}$/.test(week_start)) throw new Error("Invalid week");
     const raw = Array.isArray(o.canvasser_ids) ? o.canvasser_ids : [];
-    if (raw.length > 300) throw new Error("Too many canvassers");
+    if (raw.length > 300) throw new Error("Too many CD Reps");
     const canvasser_ids = raw.map((id) => {
-      if (typeof id !== "string" || !/^[0-9a-f-]{36}$/i.test(id)) throw new Error("Invalid canvasser id");
+      if (typeof id !== "string" || !/^[0-9a-f-]{36}$/i.test(id)) throw new Error("Invalid CD Rep id");
       return id;
     });
     return { week_start, canvasser_ids };
@@ -399,9 +399,9 @@ export const getMonthlyPaychecks = createServerFn({ method: "POST" })
     const month_start = typeof o.month_start === "string" ? o.month_start : "";
     if (!/^\d{4}-\d{2}-01$/.test(month_start)) throw new Error("Invalid month");
     const raw = Array.isArray(o.canvasser_ids) ? o.canvasser_ids : [];
-    if (raw.length > 300) throw new Error("Too many canvassers");
+    if (raw.length > 300) throw new Error("Too many CD Reps");
     const canvasser_ids = raw.map((id) => {
-      if (typeof id !== "string" || !/^[0-9a-f-]{36}$/i.test(id)) throw new Error("Invalid canvasser id");
+      if (typeof id !== "string" || !/^[0-9a-f-]{36}$/i.test(id)) throw new Error("Invalid CD Rep id");
       return id;
     });
     return { month_start, canvasser_ids };

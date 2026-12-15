@@ -1443,7 +1443,7 @@ function FleetDispatchInner({
       {rows.length === 0 ? (
         <ArcadeCard className="p-8 text-center text-sm text-muted-foreground flex flex-col items-center gap-2">
           <Users className="w-5 h-5" />
-          {focusTeamId ? "No active agents on this van yet." : "No canvassers in this office yet."}
+          {focusTeamId ? "No active agents on this van yet." : "No CD Reps in this office yet."}
         </ArcadeCard>
       ) : (
         <DispatchFleet
@@ -2000,7 +2000,7 @@ function DispatchRow({
           )}
           {r.g.role !== "canvasser" && !r.g.former && (
             <span className="shrink-0 text-[9px] font-display uppercase tracking-widest px-1.5 py-0.5 rounded border border-accent/60 text-accent bg-accent/10">
-              {r.g.role === "manager" ? "Manager" : "Captain"}
+              {r.g.role === "manager" ? "Manager" : "Mentor"}
             </span>
           )}
           {r.g.vanLocked && !r.g.former && (
@@ -2759,7 +2759,7 @@ function MondayTokenCard() {
         )}
       </div>
       <div className="text-xs text-muted-foreground mb-3">
-        Required for the webhook to look up the canvasser name from Monday when only{" "}
+        Required for the webhook to look up the CD Rep name from Monday when only{" "}
         <code className="text-foreground">pulseId</code> is sent. Stored securely (owners only).
       </div>
       <div className="flex flex-col sm:flex-row gap-2 items-stretch">

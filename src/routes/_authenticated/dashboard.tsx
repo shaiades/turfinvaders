@@ -231,9 +231,7 @@ function NoRole() {
     }
     setPicked(role);
     toast.success(
-      role === "canvasser"
-        ? "Canvasser it is — clipboard ready!"
-        : "Closer confirmed — sharpen up!",
+      role === "canvasser" ? "CD Rep it is — clipboard ready!" : "Closer confirmed — sharpen up!",
     );
   }
 
@@ -246,7 +244,7 @@ function NoRole() {
         </p>
         <div className="mt-5 grid gap-3">
           <NeonButton tone="turf-pink" disabled={saving} onClick={() => chooseRole("canvasser")}>
-            Canvasser — I knock doors
+            CD Rep — I knock doors
           </NeonButton>
           <NeonButton tone="kombat-gold" disabled={saving} onClick={() => chooseRole("sales_rep")}>
             Sales Rep — I close deals
@@ -267,13 +265,13 @@ function NoRole() {
     <ArcadeCard glow className="p-8 text-center max-w-md mx-auto">
       <h1 className="font-display text-base text-neon">PLAYER CREATED</h1>
       <p className="mt-3 text-sm text-muted-foreground">
-        Your account is live — an Owner or Captain now confirms your role
+        Your account is live — an Owner or Mentor now confirms your role
         {requested === "sales_rep" ? " (you asked for Sales Rep)" : ""}
-        {requested === "canvasser" ? " (you asked for Canvasser)" : ""} and van. The moment that
+        {requested === "canvasser" ? " (you asked for CD Rep)" : ""} and van. The moment that
         happens {destination} — nothing to refresh, no need to sign out.
       </p>
       <p className="mt-3 text-xs text-muted-foreground">
-        Starting a shift right now? Ping your Captain to activate you on the spot. Heads up: if you
+        Starting a shift right now? Ping your Mentor to activate you on the spot. Heads up: if you
         signed up under a different name than the office uses for you, that's usually why you're
         waiting.
       </p>
@@ -287,7 +285,7 @@ function NoRole() {
         disabled={saving}
         className="mt-4 text-[10px] text-muted-foreground underline underline-offset-2 hover:text-foreground min-h-11 md:min-h-0"
       >
-        Wrong side? Switch to {requested === "canvasser" ? "Sales Rep" : "Canvasser"}
+        Wrong side? Switch to {requested === "canvasser" ? "Sales Rep" : "CD Rep"}
       </button>
     </ArcadeCard>
   );
@@ -599,7 +597,7 @@ function CaptainDashboard({ teamId, visibility }: { teamId: string | null; visib
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <div className="text-[10px] font-display uppercase tracking-widest text-muted-foreground">
-            Captain View
+            Mentor View
           </div>
           <h1 className="font-display text-2xl text-neon mt-1 flex items-center gap-3">
             <TeamBadge name={myTeam.name} color={myTeam.color} />

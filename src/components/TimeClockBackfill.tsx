@@ -165,7 +165,7 @@ export function TimeClockBackfill({
           <Input
             value={reason}
             onChange={(e) => setReason(e.target.value)}
-            placeholder='e.g. "forgot to punch in — captain confirmed 8 AM start"'
+            placeholder='e.g. "forgot to punch in — mentor confirmed 8 AM start"'
           />
         </label>
       </div>

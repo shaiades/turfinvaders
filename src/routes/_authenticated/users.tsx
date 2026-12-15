@@ -271,7 +271,7 @@ function UsersPage() {
       </div>
       <p className="text-sm text-muted-foreground -mt-2">
         Tap a player for everything about them — role, van, invite &amp; login, rename, combine,
-        remove. Roles: Owners grant anything; Managers grant up to Captain.
+        remove. Roles: Owners grant anything; Managers grant up to Mentor.
       </p>
 
       {/* ---- Needs attention: new signups waiting on a role or a van ---- */}

@@ -188,7 +188,7 @@ const GOD_GLOSSARY: GlossarySections = [
       ],
       [
         "Field volume",
-        "Confirmed-lead dollars net of WCC cancels — the canvasser pay axis; matches neither board",
+        "Confirmed-lead dollars net of WCC cancels — the CD Rep pay axis; matches neither board",
       ],
     ],
   },
@@ -214,9 +214,9 @@ const GOD_GLOSSARY: GlossarySections = [
   {
     heading: "Crew fine print",
     terms: [
-      ["Canvasser pay", "The pay engine's month total for canvassers — NOT total company labor"],
+      ["CD Rep pay", "The pay engine's month total for CD Reps — NOT total company labor"],
       ["Contribution", "Collected × (1 − job-cost %) − office payroll, from your typed inputs"],
-      ["Field cost/sale", "Canvasser pay ÷ field sales this month"],
+      ["Field cost/sale", "CD Rep pay ÷ field sales this month"],
     ],
   },
 ];
@@ -2642,7 +2642,7 @@ function GodModeInner({
               />
               <CrewCell
                 to="/dashboard?tab=payroll"
-                label="Canvasser pay"
+                label="CD Rep pay"
                 value={
                   laborQuery.isSuccess
                     ? fmtMoney(laborQuery.data.total)

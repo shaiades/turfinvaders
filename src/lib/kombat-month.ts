@@ -74,7 +74,7 @@ export const PROOF_LABELS: Record<ProofCategory, string> = {
   before_after: "Before/after photo set",
   role_play: "Role play video",
   gym_checkin: "Gym check-in",
-  canvasser_recruit: "Canvasser recruited (2 confirmed leads)",
+  canvasser_recruit: "CD Rep recruited (2 confirmed leads)",
 };
 
 /** A prize rung. `cash` is a flat check (October model). When `pct` is set
@@ -1145,7 +1145,7 @@ export const CATEGORY_LABELS: Record<string, string> = {
   "proof.before_after": "Before/after sets",
   "proof.role_play": "Role plays",
   "proof.gym_checkin": "Gym check-ins",
-  "proof.canvasser_recruit": "Canvasser recruits",
+  "proof.canvasser_recruit": "CD Rep recruits",
 };
 
 export const fmtPts = (n: number): string => {
@@ -1213,7 +1213,7 @@ export function buildScorecard(rules: KombatRules): ScorecardGroup[] {
       note: `${p.caps.gym_per_day}/day · ${p.caps.gym_per_week}/wk`,
     },
     {
-      label: "Canvasser recruit",
+      label: "CD Rep recruit",
       points: p.weights.canvasser_recruit,
       per: "your recruit lands 2 confirmed leads",
       note: "no cap",
@@ -1383,7 +1383,7 @@ export function coachCallout(
   if (rules.proofs.weights.canvasser_recruit > 0 && pts("proof.canvasser_recruit") === 0) {
     return {
       label: "Build your corner",
-      line: `Recruit a canvasser — ${rules.proofs.weights.canvasser_recruit} pts when they land 2 confirmed leads, and their leads feed your month.`,
+      line: `Recruit a CD Rep — ${rules.proofs.weights.canvasser_recruit} pts when they land 2 confirmed leads, and their leads feed your month.`,
     };
   }
   if (rules.activity.weekly_test > 0 && tookTestThisWeek === false) {

@@ -22,7 +22,7 @@ const FLAG_LABEL: Record<string, string> = {
   unrecorded_lunch: "lunch times needed",
   missed_second_meal: "missed 2nd meal (>10h)",
   missed_rest_break: "missed rest break",
-  captain_edit: "captain edit",
+  captain_edit: "mentor edit",
 };
 
 const admin = createClient(

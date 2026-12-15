@@ -137,7 +137,7 @@ export function CanvasserMission({
            never punch, sign, or request as them, so the cards go away. */
         <div className="rounded-lg border border-[var(--neon-magenta)]/40 bg-[color-mix(in_oklab,var(--neon-magenta)_8%,var(--surface))] px-4 py-3 text-xs text-muted-foreground">
           <span className="font-display uppercase tracking-widest text-[var(--neon-magenta)]">
-            Previewing {displayName ?? "a canvasser"}
+            Previewing {displayName ?? "a CD Rep"}
           </span>{" "}
           — their numbers, read-only. Clock, requests, and edits are hidden.
         </div>

@@ -696,7 +696,7 @@ export function EodRecapFx({
         titleGrad.addColorStop(0, "#fff3c4");
         titleGrad.addColorStop(0.6, GOLD);
         titleGrad.addColorStop(1, GOLD_DEEP);
-        popText(ctx, "TOP CANVASSERS", VW / 2, 64, tl.T_TITLE, t, 40, titleGrad, "#ffb02a");
+        popText(ctx, "TOP CD REPS", VW / 2, 64, tl.T_TITLE, t, 40, titleGrad, "#ffb02a");
         if (dateLabel)
           popText(
             ctx,

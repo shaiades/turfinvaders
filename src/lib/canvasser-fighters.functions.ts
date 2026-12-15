@@ -50,7 +50,7 @@ export const uploadCanvasserPhotoFn = createServerFn({ method: "POST" })
     if (roleErr) throw new Error(roleErr.message);
     const roles = (roleRows ?? []).map((r: { role: string }) => r.role);
     if (!roles.includes("owner") && !roles.includes("office_staff")) {
-      throw new Error("Only Owners or Managers can manage canvasser fighters.");
+      throw new Error("Only Owners or Managers can manage CD Rep fighters.");
     }
     const { saveCanvasserPhotoAndGenerate } = await import("@/lib/canvasser-cartoons.server");
     return await saveCanvasserPhotoAndGenerate(data.profileId, data.dataUrl);
@@ -74,7 +74,7 @@ export const generateCanvasserCartoonFn = createServerFn({ method: "POST" })
     if (roleErr) throw new Error(roleErr.message);
     const roles = (roleRows ?? []).map((r: { role: string }) => r.role);
     if (!roles.includes("owner") && !roles.includes("office_staff")) {
-      throw new Error("Only Owners or Managers can manage canvasser fighters.");
+      throw new Error("Only Owners or Managers can manage CD Rep fighters.");
     }
     const { generateCanvasserCartoon } = await import("@/lib/canvasser-cartoons.server");
     return await generateCanvasserCartoon(data.profileId, { styleOverride: data.prompt });
@@ -94,7 +94,7 @@ export const rerollCanvasserCartoonsFn = createServerFn({ method: "POST" })
     if (roleErr) throw new Error(roleErr.message);
     const roles = (roleRows ?? []).map((r: { role: string }) => r.role);
     if (!roles.includes("owner") && !roles.includes("office_staff")) {
-      throw new Error("Only Owners or Managers can manage canvasser fighters.");
+      throw new Error("Only Owners or Managers can manage CD Rep fighters.");
     }
     const { rerollOutdatedCanvasserCartoons } = await import("@/lib/canvasser-cartoons.server");
     return await rerollOutdatedCanvasserCartoons({ limit: data.limit });
@@ -126,7 +126,7 @@ export const listCanvasserFightersFn = createServerFn({ method: "POST" })
     if (roleErr) throw new Error(roleErr.message);
     const myRoles = (roleRows ?? []).map((r: { role: string }) => r.role);
     if (!myRoles.includes("owner") && !myRoles.includes("office_staff")) {
-      throw new Error("Only Owners or Managers can manage canvasser fighters.");
+      throw new Error("Only Owners or Managers can manage CD Rep fighters.");
     }
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 

@@ -54,7 +54,7 @@ export const createCanvasser = createServerFn({ method: "POST" })
     const isManager =
       roles.includes("owner") || roles.includes("captain") || roles.includes("office_staff");
     if (!isManager) {
-      throw new Error("Only Owners, Managers, or Captains can add new users.");
+      throw new Error("Only Owners, Managers, or Mentors can add new users.");
     }
     if (!roleCreatable(roles, data.role)) {
       throw new Error("Your role can't create accounts at that tier.");
@@ -127,7 +127,7 @@ export const addTeamMember = createServerFn({ method: "POST" })
   .inputValidator((data: unknown) => addTeamMemberSchema.parse(data))
   .handler(async ({ data, context }) => {
     const { roles, isManager } = await assertManager(context);
-    if (!isManager) throw new Error("Only Owners, Managers, or Captains can add team members.");
+    if (!isManager) throw new Error("Only Owners, Managers, or Mentors can add team members.");
     if (!roleCreatable(roles, data.role)) {
       throw new Error("Your role can't create accounts at that tier.");
     }

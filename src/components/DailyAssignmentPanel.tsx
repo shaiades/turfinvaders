@@ -201,9 +201,9 @@ export function DailyAssignmentPanel() {
         <p className="text-xs text-muted-foreground">
           <Bot className="w-3.5 h-3.5 inline mr-1 align-[-2px]" />
           Each morning the engine hands every van a target ZIP (scored on sits, closes, revenue and
-          rest) and splits its rested, unassigned turfs among the van's canvassers — doors knocked
-          in the last {settings.data?.daily_assignment_rest_days ?? 14} days are left alone. Manual
-          map assignments always win.
+          rest) and splits its rested, unassigned turfs among the van's CD Reps — doors knocked in
+          the last {settings.data?.daily_assignment_rest_days ?? 14} days are left alone. Manual map
+          assignments always win.
         </p>
 
         {latestRun.isLoading ? (
