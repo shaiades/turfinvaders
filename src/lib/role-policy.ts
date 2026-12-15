@@ -267,12 +267,14 @@ export function canUseViewAs(role: AppRole | string | null | undefined): boolean
 
 /** Display labels/badge tones — shared by every roster surface. */
 // office_staff renders as "Manager" (owner decision 2026-08-14): the chain of
-// command reads Owner → Manager → Captain. The enum value stays office_staff —
-// it's baked into user_roles rows and RLS policies; only the label changed.
+// command reads Owner → Manager → Mentor. The enum values stay office_staff /
+// captain / canvasser — they're baked into user_roles rows and RLS policies;
+// only the labels change. New vocabulary (owner ask 2026-12-14): captain
+// renders as "Mentor" and canvasser as "CD Rep" (Customer Development Rep).
 export const ROLE_LABEL: Record<AppRole, string> = {
   owner: "Owner",
   office_staff: "Manager",
-  captain: "Captain",
+  captain: "Mentor",
   hr: "HR",
   bookkeeper: "Bookkeeper",
   sales_rep: "Sales Rep",
@@ -281,7 +283,7 @@ export const ROLE_LABEL: Record<AppRole, string> = {
   production: "Production",
   receptionist: "Receptionist",
   confirmer: "Confirmer",
-  canvasser: "Canvasser",
+  canvasser: "CD Rep",
 };
 
 export const ROLE_TONE: Record<AppRole, string> = {
