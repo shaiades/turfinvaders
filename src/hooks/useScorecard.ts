@@ -111,3 +111,23 @@ export function useSaveScorecard(canvasserId: string | undefined, weekStartISO: 
     onSuccess: () => qc.invalidateQueries({ queryKey: keys.history(canvasserId ?? "") }),
   });
 }
+
+/** One week's cards for a whole van — feeds the mentor's "Weekly 1-on-1s"
+ *  roster list. RLS scopes server-side (a captain only gets his own van's
+ *  rows back); fail-open to empty, same as the history read. */
+export function useVanScorecards(memberIds: string[], weekStartISO: string) {
+  return useQuery({
+    enabled: memberIds.length > 0,
+    queryKey: ["cd_scorecards", "van", weekStartISO, [...memberIds].sort().join(",")],
+    staleTime: 30_000,
+    retry: false,
+    queryFn: async () => {
+      const { data, error } = await rawTable("cd_scorecards")
+        .select("*")
+        .eq("week_start", weekStartISO)
+        .in("canvasser_id", memberIds);
+      if (error) return [] as ScorecardRow[];
+      return (data ?? []) as unknown as ScorecardRow[];
+    },
+  });
+}

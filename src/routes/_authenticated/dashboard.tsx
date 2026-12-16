@@ -47,6 +47,7 @@ import { VanClockConsole } from "@/components/VanClockConsole";
 import { DayOffQueue } from "@/components/DayOffQueue";
 import { DayOffRequestCard } from "@/components/DayOffRequestCard";
 import { ObjectionReviewPanel } from "@/components/ObjectionReviewPanel";
+import { MentorOneOnOnes } from "@/components/MentorOneOnOnes";
 import { CoachTriggersCard } from "@/components/CoachTriggersCard";
 import { CaptainVanWarsCard } from "@/components/CaptainVanWarsCard";
 import { ShoutoutComposer } from "@/components/ShoutoutComposer";
@@ -633,6 +634,10 @@ function CaptainDashboard({ teamId, visibility }: { teamId: string | null; visib
           captains coach their own crew). RLS scopes the queue to the van;
           the review RPC enforces same-team + no self-review server-side. */}
       <ObjectionReviewPanel variant="captain" />
+      {/* Weekly 1-on-1 scorecards, whole van at a glance (owner ask
+          2026-12-15): who's filled their half, who's signed off. Rows link
+          to the rep's profile, where the full card lives. */}
+      {teamId && <MentorOneOnOnes teamId={teamId} />}
       {/* Crew time corrections — the same audited editor the office uses,
           scoped to this van (own team only, never the captain's own entries;
           the RPCs enforce both). Collapsed: edits are the exception. */}
