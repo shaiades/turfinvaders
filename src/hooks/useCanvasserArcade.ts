@@ -324,7 +324,14 @@ export function useWallet(userId: string, scope: "week" | "month"): Wallet {
       { kind: "base", label: "Pay this month", coin: "silver", amount: nonVolume },
     ];
     if (volume > 0) {
-      monthLines.push({ kind: "volumeBonus", label: "$100K bonus", coin: "chest", amount: volume });
+      // Legacy months only — November 2026 was the last $100K race, paying
+      // out in December; say so, so nobody chases a dead bonus.
+      monthLines.push({
+        kind: "volumeBonus",
+        label: "$100K bonus (legacy — Nov was the last)",
+        coin: "chest",
+        amount: volume,
+      });
     }
     return monthLines;
   }, [scope, wk, mo]);

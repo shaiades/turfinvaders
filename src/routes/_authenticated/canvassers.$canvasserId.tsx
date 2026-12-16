@@ -331,6 +331,19 @@ function CanvasserProfile() {
         </div>
       </div>
 
+      {/* Weekly 1-on-1 scorecard (owner asks 2026-12-14/15) — the mentor's
+          surface, FIRST on the page so a mentor landing here for the weekly
+          sit-down doesn't hunt below the stats: read the CD rep's half, fill
+          the mentor half with them in the meeting. RLS scopes it server-side:
+          the rep their own card, a mentor their own van, managers everyone. */}
+      {isRealUser && (
+        <ScorecardPanel
+          canvasserId={canvasserId}
+          displayName={profileQuery.data?.display_name ?? null}
+          mode="mentor"
+        />
+      )}
+
       {!canViewFull ? (
         <ArcadeCard className="p-8 text-center">
           <Lock className="w-6 h-6 mx-auto text-muted-foreground" />
@@ -535,18 +548,6 @@ function CanvasserProfile() {
             </ArcadePanel>
           ) : null}
         </>
-      )}
-
-      {/* Weekly 1-on-1 scorecard (owner ask 2026-12-14) — the mentor's
-          surface: read the CD rep's half, fill the mentor half with them in
-          the meeting. RLS scopes it server-side: the rep their own card, a
-          mentor their own van, managers everyone. */}
-      {isRealUser && (
-        <ScorecardPanel
-          canvasserId={canvasserId}
-          displayName={profileQuery.data?.display_name ?? null}
-          mode="mentor"
-        />
       )}
 
       <CoachMessageComposer

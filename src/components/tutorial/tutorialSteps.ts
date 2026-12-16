@@ -107,7 +107,7 @@ export const PAGE_TOURS: Record<TourPageId, TutorialStep[]> = {
       id: "mission-pay",
       target: "mission-pay",
       title: "Watch your pay",
-      body: "Your weekly pay updates live as points land, with your hourly rate right below it. Sits and sales push both up.",
+      body: "Your weekly pay updates live as points land — your hourly tier is on your Fighter card above. Sits and sales push both up.",
     },
     {
       id: "tab-plan",
@@ -123,7 +123,7 @@ export const PAGE_TOURS: Record<TourPageId, TutorialStep[]> = {
       search: { tab: "log" },
       target: "tab-log",
       title: "Today",
-      body: "Your live day in one place: the bank filling, counters ticking as you tap, and the desk numbers — sits and sales — you type in yourself. That's where your points come from.",
+      body: "Your live day in one place: counters ticking as pins land, and the desk numbers — sits and sales — you type in yourself. That's where your points come from.",
     },
     {
       id: "tab-stats",
@@ -131,7 +131,15 @@ export const PAGE_TOURS: Record<TourPageId, TutorialStep[]> = {
       search: { tab: "stats" },
       target: "tab-stats",
       title: "Stats",
-      body: "The scoreboard — this week and this month: your funnel, points, and money. Know your numbers, grow your numbers.",
+      body: "The scoreboard — your funnel, what happened at the door, and your leads per day. Know your numbers, grow your numbers.",
+    },
+    {
+      id: "tab-scorecard",
+      route: "/dashboard",
+      search: { tab: "scorecard" },
+      target: "tab-scorecard",
+      title: "Your weekly 1-on-1",
+      body: "Fill in your half before you sit down with your mentor each week — your numbers, your musts, your one fix. The targets: 8 confirmed leads, 4 sits, 50% sit rate.",
     },
   ],
   learn: [
@@ -163,7 +171,7 @@ export const PAGE_TOURS: Record<TourPageId, TutorialStep[]> = {
       id: "wrap",
       target: "wrap-header",
       title: "Daily Wrap-Up",
-      body: "The end-of-day report: today's winners, who took a doughnut (a zero), and the week's point bosses. It locks at 6 PM.",
+      body: "The end-of-day report: today's winners, who took a doughnut (a zero), and the week's pay tiers. It locks at 6 PM.",
     },
   ],
   // The closer's board (rep audit R-7) — MK-money dialect, never canvasser
@@ -217,7 +225,7 @@ export const WELCOME_STEPS: TutorialStep[] = [
     // always render the anchor, so nothing changes for them.
     optional: true,
     title: "Your score strip",
-    body: "Your rank, today's leads, and your week points with the distance to the next pay tier — pinned to the top of every screen. If you knock while off the clock, it turns into an alarm.",
+    body: "Your level, today's leads, and your week points with the distance to the next pay tier — pinned to the top of every screen. If you knock while off the clock, it turns into an alarm.",
   },
 ];
 
