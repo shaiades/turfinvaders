@@ -12,7 +12,7 @@ import { DayOffRequestCard } from "@/components/DayOffRequestCard";
 import { PlanPanel } from "@/components/PlanPanel";
 import { DailyLogPanel } from "@/components/DailyLogPanel";
 import { CanvasserStats, GrindCounter } from "@/components/CanvasserStats";
-import { ScorecardPanel } from "@/components/ScorecardPanel";
+import { ScorecardNudge, ScorecardPanel } from "@/components/ScorecardPanel";
 import { FighterCard } from "@/components/FighterCard";
 import { PaycheckCard } from "@/components/PaycheckCard";
 import type { CanvasserStatsData } from "@/hooks/useCanvasserStats";
@@ -176,6 +176,15 @@ export function CanvasserMission({
           description="Turf drops and schedule changes, straight to your phone."
         />
       )}
+
+      {/* Where THIS week's 1-on-1 card stands, one tap from any tab (owner
+          ask 2026-12-15: the form was invisible behind the 4th tab). Hidden
+          while that tab is open. */}
+      <ScorecardNudge
+        canvasserId={userId}
+        hidden={tab === "scorecard"}
+        onOpen={() => setTab("scorecard")}
+      />
 
       <Tabs value={tab} onValueChange={(v) => setTab(v as CanvasserTab)}>
         <div

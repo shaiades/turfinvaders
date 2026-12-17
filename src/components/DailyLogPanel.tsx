@@ -173,7 +173,9 @@ export function DailyLogPanel({
   // values swapped for what's currently typed — the tier consequence of a
   // sit shows the moment it's typed, before Save.
   const wkStart = laWeekStartISO();
-  const wkEnd = addDaysISO(wkStart, 5);
+  // Mon–SUN: calc_weekly_paycheck's window (_week_start + 6), same as the
+  // HUD and FighterCard — Mon–Sat here made a worked Sunday disagree.
+  const wkEnd = addDaysISO(wkStart, 6);
   const weekRows = (sixtyQ.data ?? []).filter((r) => r.log_date >= wkStart && r.log_date <= wkEnd);
   const wk = sumLogCounters(weekRows);
   const homeSits = fromRow(homeRow, "demos_sits");

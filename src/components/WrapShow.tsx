@@ -445,15 +445,19 @@ function WrapCard({
               <span aria-hidden>🎯</span>
               <span className="text-sm">
                 Every sale tomorrow pays{" "}
-                <span className="text-[var(--kombat-gold)]">commission in cash</span> — stack points
-                for the $35/hr tier
+                <span className="text-[var(--kombat-gold)]">commission in cash</span> — 4 points a
+                week is $28/hr, 8 is $35/hr
               </span>
             </li>
             {d.sitRate.rate != null && (
               <li className="flex items-start gap-2">
                 <span aria-hidden>📈</span>
                 <span className="text-sm">
-                  Beat your {Math.round(d.sitRate.rate * 100)}% sit rate
+                  {/* The scorecard bar is 50% — chase the bar, or your own
+                      number once you're past it. */}
+                  {Math.round(d.sitRate.rate * 100) >= 50
+                    ? `Beat your ${Math.round(d.sitRate.rate * 100)}% sit rate`
+                    : `Get your sit rate to the 50% bar (you're at ${Math.round(d.sitRate.rate * 100)}%)`}
                 </span>
               </li>
             )}

@@ -62,8 +62,9 @@ export function CanvasserLeaderboard() {
   const [mode, setMode] = useState<"solo" | "vanwars">("solo");
   // On the Month tab the ranking can flip between points and the $ "Bonus
   // Race" (the old Bonus tab, folded in 2026-10-05). Harmless off Month.
-  const [monthMode, setMonthMode] = useState<"pts" | "bonus">("pts");
-  const moneyMode = tab === "month" && monthMode === "bonus";
+  // The Month "Volume · $" Bonus Race toggle died with the $100K bonus
+  // (role-cards plan 2026-12-07; removed in the 2026-12-15 audit).
+  const moneyMode = false;
   // Leagues (Phase 4 §5): the main board, the Rookies (first 30 days), and
   // the Risers (this week vs their own 4-week average — its own component).
   const [league, setLeague] = useState<"main" | "rookies" | "risers">("main");
@@ -316,33 +317,6 @@ export function CanvasserLeaderboard() {
             </div>
           )}
 
-          {/* Month view carries the points/$ ranking toggle. */}
-          {tab === "month" && (
-            <>
-              <div className="flex gap-1 rounded-lg border border-border bg-surface p-1">
-                {(
-                  [
-                    ["pts", "Points"],
-                    ["bonus", "Volume · $"],
-                  ] as const
-                ).map(([k, label]) => (
-                  <button
-                    key={k}
-                    type="button"
-                    onClick={() => setMonthMode(k)}
-                    className={`min-h-11 flex-1 rounded-md px-3 py-1.5 font-display text-[10px] uppercase tracking-widest transition md:min-h-0 ${
-                      monthMode === k
-                        ? "bg-[color-mix(in_oklab,var(--kombat-gold)_18%,transparent)] text-[var(--kombat-gold)] shadow-[0_0_18px_-4px_var(--kombat-gold)]"
-                        : "text-muted-foreground hover:text-foreground"
-                    }`}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            </>
-          )}
-
           {tab === "finale" ? (
             <FinalRound selfId={selfId} />
           ) : league === "risers" ? (
@@ -391,7 +365,7 @@ export function CanvasserLeaderboard() {
                         ? "Volume · $"
                         : metric === "lds"
                           ? "Leads Set Today"
-                          : "High Scores · Pts"}
+                          : "High Scores · Arcade Pts"}
                     </h2>
                     <span className="font-display text-[10px] uppercase tracking-widest text-muted-foreground">
                       {rows.length} on the board

@@ -133,7 +133,8 @@ export function ArcadeMoments({ userId }: { userId: string }) {
               playArcadeSound("levelup");
               haptic([40, 50, 40, 50, 80]);
               rewardToast(`⚡ SUPER UNLEASHED — +${pts} pts`, {
-                description: "Daily target smashed. You're in the bonus zone.",
+                // "bonus zone" read like cash — these are arcade points.
+                description: "Daily target smashed. Arcade points, stacked.",
               });
               import("canvas-confetti")
                 .then((m) =>
