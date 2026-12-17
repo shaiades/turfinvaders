@@ -42,7 +42,6 @@ import {
 import { Button } from "@/components/ui/button";
 import { CanvasserMission, isCanvasserTab, type CanvasserTab } from "@/components/CanvasserMission";
 import { TimeClock } from "@/components/TimeClock";
-import { TimeClockReviewQueue } from "@/components/TimeClockReviewQueue";
 import { VanClockConsole } from "@/components/VanClockConsole";
 import { DayOffQueue } from "@/components/DayOffQueue";
 import { DayOffRequestCard } from "@/components/DayOffRequestCard";
@@ -623,10 +622,10 @@ function CaptainDashboard({ teamId, visibility }: { teamId: string | null; visib
           the whole van (owner ask 2026-10-01): clock in, unpaid lunch out/in,
           clock out — "now"-only, skip-and-report, fully audited. */}
       {teamId && <VanClockConsole teamId={teamId} />}
-      {/* Flagged punches for THIS van — captains approve or escalate
-          (owner directive 2026-08-24). Renders nothing when clean; the
-          alerts card below it stays so push can be enabled any time. */}
-      <TimeClockReviewQueue teamId={teamId} />
+      {/* Flagged-punch review left this dashboard (owner ask 2026-12-17):
+          time-clock approval is HR's desk now — the queue lives in the
+          admin/HR TimesheetEditor only. Mentors still FIX punches in Crew
+          Timesheets below; fixing resolves the flag too. */}
       {/* Crew day-off requests awaiting this captain (approve/deny with a
           note; the RPC blocks self-review). Silent when empty. */}
       <DayOffQueue teamId={teamId} />

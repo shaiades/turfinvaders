@@ -5,7 +5,7 @@ import { useRealtimeInvalidate } from "@/hooks/useRealtimeInvalidate";
 import { ArcadePanel } from "@/components/arcade";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
-import { BellRing, Check, Crosshair } from "lucide-react";
+import { BellRing, Check, CheckCheck, Crosshair } from "lucide-react";
 
 /** Why an entry is in the queue → the chip a reviewer reads. Flags accumulate
  *  as history; the live meal_status decides whether a meal chip still shows. */
@@ -42,37 +42,27 @@ const fmtClock = (iso: string) =>
     timeZone: "America/Los_Angeles",
   });
 
-/** Flagged-entry review queue ("the notification"): every entry whose punches
- *  look wrong sits here until a captain/manager approves it or fixes it in
- *  the timesheet editor — plus pending-lunch shifts (crew/manager closes the
- *  worker hasn't answered yet), because those silently block the payroll
- *  freeze. Realtime; captains see (and approve for) their own van only —
- *  the approve RPC enforces the same rule server-side. `onLocate` jumps the
- *  editor to the entry's week + person. */
+/** Flagged-entry review queue: every entry whose punches look wrong sits here
+ *  until HR / an Admin approves it or fixes it in the timesheet editor — plus
+ *  pending-lunch shifts (crew/manager closes the worker hasn't answered yet),
+ *  because those silently block the payroll freeze. Time-clock approval is
+ *  HR's desk now (owner ask 2026-12-17: Zuleyma owns the queue; it left the
+ *  mentor Command dashboards entirely), so this renders only inside the
+ *  admin/HR TimesheetEditor. Realtime; the approve RPC still enforces the
+ *  reviewer tier server-side. "Approve all" clears the whole flagged backlog
+ *  in one tap — the punches-are-legit cases; lunch-pending rows still need a
+ *  real resolution. `onLocate` jumps the editor to the entry's week + person. */
 export function TimeClockReviewQueue({
-  teamId,
   onLocate,
 }: {
-  teamId?: string | null;
   onLocate?: (row: { log_date: string; name: string }) => void;
 }) {
   const qc = useQueryClient();
 
   const queueQuery = useQuery({
-    queryKey: ["time-review-queue", teamId ?? "all"],
+    queryKey: ["time-review-queue"],
     queryFn: async () => {
-      let memberIds: string[] | null = null;
-      if (teamId) {
-        const { data: members, error: mErr } = await supabase
-          .from("profiles")
-          .select("id")
-          .eq("team_id", teamId);
-        if (mErr) throw mErr;
-        memberIds = (members ?? []).map((m) => m.id);
-        if (memberIds.length === 0)
-          return { rows: [] as QueueRow[], names: new Map<string, string>() };
-      }
-      let q = supabase
+      const { data, error } = await supabase
         .from("time_entries")
         .select(
           "id, user_id, log_date, clock_in, clock_out, billable_hours, entry_source, needs_correction, meal_status, flag_reasons",
@@ -81,8 +71,6 @@ export function TimeClockReviewQueue({
         .is("voided_at", null)
         .order("clock_in", { ascending: false })
         .limit(100);
-      if (memberIds) q = q.in("user_id", memberIds);
-      const { data, error } = await q;
       if (error) throw error;
       const rows = (data ?? []) as QueueRow[];
       const ids = [...new Set(rows.map((r) => r.user_id))];
@@ -99,11 +87,17 @@ export function TimeClockReviewQueue({
   });
 
   useRealtimeInvalidate({
-    channel: `time-review-${teamId ?? "all"}`,
+    channel: "time-review-all",
     tables: ["time_entries"],
     invalidateKeys: [["time-review-queue"], ["timesheets"], ["payroll-ledger"]],
     enabled: true,
   });
+
+  const invalidateAll = () => {
+    qc.invalidateQueries({ queryKey: ["time-review-queue"] });
+    qc.invalidateQueries({ queryKey: ["timesheets"] });
+    qc.invalidateQueries({ queryKey: ["payroll-ledger"] });
+  };
 
   const approve = useMutation({
     mutationFn: async (id: string) => {
@@ -112,15 +106,51 @@ export function TimeClockReviewQueue({
     },
     onSuccess: () => {
       toast.success("Approved — cleared from the queue");
-      qc.invalidateQueries({ queryKey: ["time-review-queue"] });
-      qc.invalidateQueries({ queryKey: ["timesheets"] });
-      qc.invalidateQueries({ queryKey: ["payroll-ledger"] });
+      invalidateAll();
+    },
+    onError: (e: Error) => toast.error("Couldn't approve", { description: e.message }),
+  });
+
+  // The backlog killer: approve every flagged row in the current page in
+  // small parallel batches (the RPC authorizes each one server-side). Rows
+  // whose only problem is a pending lunch are skipped — approval wouldn't
+  // clear them; they need Resolve / real lunch times.
+  const approveAll = useMutation({
+    mutationFn: async (ids: string[]) => {
+      let ok = 0;
+      let failed = 0;
+      const BATCH = 8;
+      for (let i = 0; i < ids.length; i += BATCH) {
+        const results = await Promise.allSettled(
+          ids.slice(i, i + BATCH).map(async (id) => {
+            const { error } = await supabase.rpc("approve_time_entry", { _id: id });
+            if (error) throw error;
+          }),
+        );
+        for (const r of results) {
+          if (r.status === "fulfilled") ok++;
+          else failed++;
+        }
+      }
+      return { ok, failed };
+    },
+    onSuccess: ({ ok, failed }) => {
+      if (failed > 0) {
+        toast.warning(`Approved ${ok} — ${failed} didn't clear`, {
+          description: "The stubborn ones likely need a fix in Timesheets, not an approval.",
+        });
+      } else {
+        toast.success(`Approved ${ok} ${ok === 1 ? "entry" : "entries"} — queue cleared`);
+      }
+      invalidateAll();
     },
     onError: (e: Error) => toast.error("Couldn't approve", { description: e.message }),
   });
 
   const rows = queueQuery.data?.rows ?? [];
   const names = queueQuery.data?.names ?? new Map<string, string>();
+  const approvableIds = rows.filter((r) => r.needs_correction).map((r) => r.id);
+  const busy = approve.isPending || approveAll.isPending;
 
   const chipsFor = useMemo(
     () => (r: QueueRow) => {
@@ -149,7 +179,22 @@ export function TimeClockReviewQueue({
   return (
     <ArcadePanel
       title={`Time Clock Review · ${rows.length}`}
-      action={<BellRing className="w-4 h-4 text-warning animate-pulse" />}
+      action={
+        <div className="flex items-center gap-2">
+          {approvableIds.length > 1 && (
+            <Button
+              size="sm"
+              disabled={busy}
+              onClick={() => approveAll.mutate(approvableIds)}
+              className="bg-victory text-background hover:bg-victory/90 font-display text-[10px] uppercase tracking-widest"
+            >
+              <CheckCheck className="w-3.5 h-3.5 mr-1" />
+              {approveAll.isPending ? "Approving…" : `Approve all · ${approvableIds.length}`}
+            </Button>
+          )}
+          <BellRing className="w-4 h-4 text-warning animate-pulse" />
+        </div>
+      }
     >
       <div className="space-y-2">
         {rows.map((r) => (
@@ -197,7 +242,7 @@ export function TimeClockReviewQueue({
               {r.needs_correction ? (
                 <Button
                   size="sm"
-                  disabled={approve.isPending}
+                  disabled={busy}
                   onClick={() => approve.mutate(r.id)}
                   className="bg-victory text-background hover:bg-victory/90 font-display text-[10px] uppercase tracking-widest"
                 >
@@ -215,7 +260,9 @@ export function TimeClockReviewQueue({
         <div className="text-[10px] text-muted-foreground uppercase tracking-widest">
           Approve = the punches are legit as recorded. To change times instead, fix the entry in
           Timesheets — that resolves it too. "Lunch ?" rows need Resolve (or real lunch times) on
-          the row, not Approve. Unresolved entries block the week's payroll freeze.
+          the row, not Approve. Someone out sick or absent instead? Use the Absence button below to
+          mark sick / excused / unexcused / no-show. Unresolved entries block the week's payroll
+          freeze.
         </div>
       </div>
     </ArcadePanel>

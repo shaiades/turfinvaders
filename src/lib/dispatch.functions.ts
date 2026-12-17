@@ -604,6 +604,48 @@ export const getClockPresence = createServerFn({ method: "POST" })
   });
 
 /**
+ * Per-rep "Confirmed Next Days" for one LA report day — the sum of
+ * daily_logs.next_days (the Log form's "Next Days · confirmed to run
+ * tomorrow" counter) across every office row a rep logged that day.
+ * Powers the Daily Wrap's headline board (owner ask 2026-12-17: the wrap
+ * should tell us how many confirmed next-days each CD rep got).
+ *
+ * Service client because daily_logs reads are RLS-scoped to self + staff
+ * while the wrap is an all-viewer surface (getClockPresence precedent).
+ * Ships one aggregate count per rep — never notes, doors, or raw rows.
+ */
+export const getNextDayCounts = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: unknown) => {
+    const obj = data && typeof data === "object" ? (data as Record<string, unknown>) : {};
+    if (typeof obj.date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(obj.date)) {
+      throw new Error("Invalid date");
+    }
+    return { date: obj.date };
+  })
+  .handler(async ({ data }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const byUser: Record<string, number> = {};
+    // Paged like getClockPresence: two-office days mean several rows per rep,
+    // and a truncated page would silently under-count someone's day.
+    const PAGE = 1000;
+    for (let from = 0; ; from += PAGE) {
+      const { data: rows, error } = await supabaseAdmin
+        .from("daily_logs")
+        .select("canvasser_id, next_days")
+        .eq("log_date", data.date)
+        .order("id", { ascending: true })
+        .range(from, from + PAGE - 1);
+      if (error) throw error;
+      for (const r of rows ?? []) {
+        byUser[r.canvasser_id] = (byUser[r.canvasser_id] ?? 0) + (r.next_days ?? 0);
+      }
+      if ((rows ?? []).length < PAGE) break;
+    }
+    return { byUser };
+  });
+
+/**
  * Company-wide funnel baseline for the canvasser page's shared rate engine
  * (owner decision, 2026-07-29: new reps see honest company averages, not
  * hardcoded starter rates and not their own RLS-scoped rows mislabeled as

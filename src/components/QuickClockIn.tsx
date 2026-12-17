@@ -56,7 +56,7 @@ export function QuickClockIn({
       );
       if (laHour < 7) {
         toast.info("Clocked in early", {
-          description: "Before 7:00 AM — your mentor or manager will review and approve.",
+          description: "Before 7:00 AM — HR will review and approve.",
         });
       } else {
         rewardToast("Clocked in — game on");
