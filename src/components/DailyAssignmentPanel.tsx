@@ -40,6 +40,9 @@ type RunRow = {
       canvassers?: Array<{ canvasser: string; doors?: number; turfs: string[] }>;
       turfs_dealt?: number;
       turfs_needed?: number;
+      zip_pass?: number;
+      areas_done?: number;
+      areas_total?: number;
     }>;
     shortfall_zips?: Array<{ zip: string; missing: number }>;
     rest_days?: number;
@@ -251,6 +254,14 @@ export function DailyAssignmentPanel() {
                           <span className="text-xs text-muted-foreground tabular-nums">
                             ~{v.doors_total} doors
                             {typeof v.door_target === "number" ? ` (${v.door_target}/rep)` : ""}
+                          </span>
+                        )}
+                        {typeof v.zip_pass === "number" && (
+                          <span className="text-xs text-primary tabular-nums">
+                            scrub pass {v.zip_pass}/2
+                            {typeof v.areas_done === "number" && typeof v.areas_total === "number"
+                              ? ` · ${v.areas_done}/${v.areas_total} areas`
+                              : ""}
                           </span>
                         )}
                       </>
