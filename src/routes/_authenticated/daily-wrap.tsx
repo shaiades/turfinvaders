@@ -232,7 +232,7 @@ function DailyWrap() {
               <ArcadeFxToggle />
             </div>
             <p className="mt-0.5 text-xs text-muted-foreground">
-              Your day as a highlight reel — sits, sales, boss damage, rank and a share card.
+              Your day as a highlight reel — sits, sales, your pay tier and a share card.
               Sound&apos;s off until you tap 🔊.
             </p>
           </div>
@@ -300,10 +300,11 @@ function DailyWrap() {
         />
       )}
 
-      {/* THE report (owner ask 2026-12-17): confirmed next-days per CD rep —
-          scorers first with the confetti, every rep listed. Replaces the old
-          leads-ranked Winners list and the Weekly Point Bosses pay-tier panel
-          (the $30/$35 hourly tiers died with the role-cards pay plan). */}
+      {/* THE report (owner ask 2026-12-17: the wrap should JUST tell us the
+          confirmed next-days each CD rep got): scorers first with the
+          confetti, every rep listed. Replaces the leads-ranked Winners list
+          and the Weekly Pay Tiers panel — the 4+/8+ point clubs still pay
+          ($28/$35/hr, role-cards plan) but live off this page now. */}
       <NextDayBoard board={board} selfId={selfId} loaded={nextDaysQ.isSuccess} />
 
       {/* Dojo stays — training praise, not a dead pay tier. Silent when

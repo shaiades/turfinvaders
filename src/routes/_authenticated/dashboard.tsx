@@ -67,7 +67,7 @@ import { Zap, Truck, FileSpreadsheet, UserPlus } from "lucide-react";
 // role's view coerces foreign values into its own set (OwnerDashboard →
 // "dispatch", CanvasserMission → "log") so shadcn Tabs never gets a value
 // with no matching trigger.
-const OWNER_TABS = ["dispatch", "timesheets", "payroll", "settings"] as const;
+const OWNER_TABS = ["dispatch", "oneonones", "timesheets", "payroll", "settings"] as const;
 type OwnerTab = (typeof OWNER_TABS)[number];
 type DashboardTab = OwnerTab | CanvasserTab;
 
@@ -408,6 +408,7 @@ function OwnerDashboard({ visibility }: { visibility: boolean }) {
         <div className="-mx-4 sm:mx-0 overflow-x-auto scrollbar-hide">
           <TabsList className="bg-surface flex w-max min-w-full flex-nowrap whitespace-nowrap px-4 sm:px-0">
             <TabsTrigger value="dispatch">Fleet Dispatch</TabsTrigger>
+            <TabsTrigger value="oneonones">1-on-1s</TabsTrigger>
             <TabsTrigger value="timesheets">Timesheets</TabsTrigger>
             <TabsTrigger value="payroll">Payroll</TabsTrigger>
             <TabsTrigger value="settings">Settings</TabsTrigger>
@@ -419,6 +420,13 @@ function OwnerDashboard({ visibility }: { visibility: boolean }) {
               Renders nothing on a quiet day (it owns its bottom margin). */}
           <CoachTriggersCard />
           <FleetDispatch />
+        </TabsContent>
+        <TabsContent value="oneonones" className="mt-0 space-y-4">
+          {/* The weekly 1-on-1 scorecards, whole company at a glance (owner
+              ask 2026-12-15): every van, who's filled their half, who's
+              signed off. Rows open the rep's profile, where the full card
+              sits at the top — managers can fill the mentor half there. */}
+          <MentorOneOnOnes teamId={null} />
         </TabsContent>
         <TabsContent value="timesheets" className="mt-0">
           {/* Keyed so a payroll "timesheets" deep link re-applies even when

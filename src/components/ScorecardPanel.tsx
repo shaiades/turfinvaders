@@ -10,6 +10,7 @@ import {
   NEXT_STEPS,
   SCORECARD_MUSTS,
   VERDICTS,
+  repHalfTouched,
   sitRatePercent,
   verdictDef,
   type MentorHalf,
@@ -115,6 +116,77 @@ export function ScorecardPanel({
         <HistoryList history={history} selected={weekStartISO} onSelect={setWeekStartISO} />
       </div>
     </ArcadePanel>
+  );
+}
+
+// ── The rep's nudge banner ───────────────────────────────────────────────────
+
+/** One always-visible line on Mission telling the rep where THIS week's
+ *  1-on-1 card stands, tappable straight to the 1-on-1 tab (owner ask
+ *  2026-12-15: the form was invisible behind the 4th tab). Rides the same
+ *  cached history query as the panel, so it costs no extra fetch. */
+export function ScorecardNudge({
+  canvasserId,
+  onOpen,
+  hidden = false,
+}: {
+  canvasserId: string;
+  onOpen: () => void;
+  /** Hide while the 1-on-1 tab itself is open — the banner would be noise. */
+  hidden?: boolean;
+}) {
+  const historyQ = useScorecardHistory(canvasserId);
+  const week = laWeekStartISO();
+  const row = (historyQ.data ?? []).find((r) => r.week_start === week) ?? null;
+
+  if (hidden || historyQ.isPending) return null;
+
+  const v = verdictDef(row?.verdict);
+  const state: { label: string; cta: string | null; tone: string; dot?: string } =
+    row?.mentor_signed_at
+      ? {
+          label: "This week's 1-on-1 is signed off",
+          cta: null,
+          tone: "border-border text-muted-foreground",
+          dot: v?.dot,
+        }
+      : row?.rep_signed_at
+        ? {
+            label: "Your half is in — your mentor signs off in your 1-on-1",
+            cta: "View",
+            tone: "border-victory/50 bg-victory/5 text-victory",
+          }
+        : repHalfTouched(row)
+          ? {
+              label: "Your 1-on-1 half is started — finish and sign it",
+              cta: "Finish",
+              tone: "border-warning/50 bg-warning/5 text-warning",
+            }
+          : {
+              label: "Weekly 1-on-1 — fill in your half before you sit down with your mentor",
+              cta: "Start",
+              tone: "border-neon/50 bg-neon/5 text-neon",
+            };
+
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className={`w-full min-h-11 flex items-center gap-3 rounded-md border px-3 py-2 text-left transition-colors hover:border-neon ${state.tone}`}
+    >
+      {state.dot ? (
+        <span className={`w-2.5 h-2.5 shrink-0 rounded-full border border-border ${state.dot}`} />
+      ) : (
+        <PenLine className="w-4 h-4 shrink-0" />
+      )}
+      <span className="flex-1 min-w-0 text-xs font-semibold">{state.label}</span>
+      {state.cta && (
+        <span className="shrink-0 text-[10px] font-display uppercase tracking-widest">
+          {state.cta} →
+        </span>
+      )}
+      <ChevronRight className="w-4 h-4 shrink-0" />
+    </button>
   );
 }
 

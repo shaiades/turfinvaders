@@ -13,9 +13,18 @@ const SECTIONS: Array<{ heading: string; terms: Array<[string, string]> }> = [
   {
     heading: "Door work",
     terms: [
-      ["Drs", "Doors Knocked — the total: every map result counts a door (Tlk + NH), plus Mission Log entries"],
-      ["Tlk", "Talked To — talked-to, renter, go-back, lead, NI, and appt pins, plus Mission Log entries"],
-      ["NH", "Not Home — nobody answered (NH pins from the field map, no Mission Log field); counts the door, never a talk"],
+      [
+        "Drs",
+        "Doors Knocked — the total: every map result counts a door (Tlk + NH), plus Mission Log entries",
+      ],
+      [
+        "Tlk",
+        "Talked To — talked-to, renter, go-back, lead, NI, and appt pins, plus Mission Log entries",
+      ],
+      [
+        "NH",
+        "Not Home — nobody answered (NH pins from the field map, no Mission Log field); counts the door, never a talk",
+      ],
       ["NI", "Not Interested — NI pins from the field map (no Mission Log field)"],
       [
         "Rnt",
@@ -48,7 +57,10 @@ const SECTIONS: Array<{ heading: string; terms: Array<[string, string]> }> = [
   {
     heading: "Scoring",
     terms: [
-      ["Points", "PM = 1 pt · Sale = 2 pts. Points drive your hourly tier and the leaderboard."],
+      [
+        "Points",
+        "PM = 1 pt · Sale = 2 pts. Points set your hourly tier: $28/hr at 4 a week, $35/hr at 8. The leaderboard runs on its own arcade points.",
+      ],
       ["PM", "Pitch-miss sit — you sat the demo, no sale (worth 1 point)"],
       ["Volume", "Confirmed sale dollars in the selected range — WCC-cancelled sales excluded"],
       [
@@ -63,7 +75,7 @@ const SECTIONS: Array<{ heading: string; terms: Array<[string, string]> }> = [
       ["Doughnut 🍩", "A zero-lead day you were clocked in for — days off never count"],
       ["Freezer 🚨", "Two clocked-in zero days in a row — the suspension watch list"],
       ["Remote Drop", "A pin dropped ~20+ yards from where you stand — flagged, never counts"],
-      ["SCCE", "The company — your rank ladder. Watch “Who is SCCE” in Learn."],
+      ["SCCE", "The company. Watch “Who is SCCE” in Learn — your career path lives on Role Cards."],
     ],
   },
 ];

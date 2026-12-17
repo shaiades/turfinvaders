@@ -109,6 +109,21 @@ export type MentorHalf = Pick<
   "last_fix_done" | "verdict" | "mentor_help" | "next_step"
 >;
 
+/** Whether the rep has put ANYTHING on their half yet — the "Draft" test the
+ *  mentor roster chips and the rep's own nudge banner share. */
+export function repHalfTouched(row: ScorecardRow | null | undefined): boolean {
+  return (
+    !!row &&
+    (row.rep_signed_at !== null ||
+      row.rep_confirmed_leads !== null ||
+      row.rep_sits !== null ||
+      !!row.rep_win ||
+      !!row.rep_blocker ||
+      !!row.rep_fix ||
+      Object.keys(row.rep_musts ?? {}).length > 0)
+  );
+}
+
 /** Whole-percent sit rate (sits ÷ confirmed leads), null until a lead lands. */
 export function sitRatePercent(
   sits: number | null | undefined,
