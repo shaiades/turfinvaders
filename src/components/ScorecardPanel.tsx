@@ -20,7 +20,12 @@ import {
   type ScorecardRow,
   type Verdict,
 } from "@/lib/scorecard";
-import { useSaveScorecard, useScorecardHistory, useScorecardPrefill } from "@/hooks/useScorecard";
+import {
+  useReopenScorecard,
+  useSaveScorecard,
+  useScorecardHistory,
+  useScorecardPrefill,
+} from "@/hooks/useScorecard";
 
 /**
  * The weekly 1-on-1 scorecard (owner ask 2026-12-14) — the paper sheet the
@@ -471,6 +476,7 @@ function MentorSection({
   mentorId: string;
 }) {
   const save = useSaveScorecard(canvasserId, weekStartISO);
+  const reopen = useReopenScorecard(canvasserId);
   const [fixDone, setFixDone] = useState<boolean | null>(row?.last_fix_done ?? null);
   const [verdict, setVerdict] = useState<Verdict | null>(row?.verdict ?? null);
   const [help, setHelp] = useState(row?.mentor_help ?? "");
@@ -620,9 +626,26 @@ function MentorSection({
       </div>
 
       {row?.mentor_signed_at && (
-        <p className="inline-flex items-center gap-1 text-[11px] text-victory">
-          <PenLine className="w-3 h-3" /> Mentor signed {fmtDay(row.mentor_signed_at)} — the week is
-          locked for the rep.
+        <p className="flex flex-wrap items-center gap-2 text-[11px] text-victory">
+          <span className="inline-flex items-center gap-1">
+            <PenLine className="w-3 h-3" /> Mentor signed {fmtDay(row.mentor_signed_at)} — the week
+            is locked for the rep.
+          </span>
+          {editable && (
+            <button
+              type="button"
+              disabled={reopen.isPending}
+              onClick={() => reopen.mutate(row.id)}
+              className="min-h-11 md:min-h-7 rounded-full border border-border px-3 text-[10px] font-display uppercase tracking-widest text-muted-foreground hover:text-warning hover:border-warning/60 transition-colors disabled:opacity-50"
+            >
+              Reopen for the rep
+            </button>
+          )}
+          {reopen.isError && (
+            <span className="text-destructive">
+              Couldn't reopen — {(reopen.error as Error).message}
+            </span>
+          )}
         </p>
       )}
 

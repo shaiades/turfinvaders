@@ -2,17 +2,14 @@
 // in the app. One row per (rep, LA-Monday week); RLS does the scoping
 // (the rep reads their own, a mentor their van, the office everyone), and a
 // DB trigger keeps the halves honest (the subject can never write the
-// mentor_* columns). Reads fail-open to empty until the migration is
-// hand-applied (coaching_notes / Dojo precedent).
+// mentor_* columns). Reads fail-open to empty (coaching_notes / Dojo
+// precedent) so a transient error never blanks the Mission tab with a crash.
 
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import { addDaysISO } from "@/lib/dates";
 import { fetchConfirmedByCanvasserDay } from "@/hooks/useSelfMetrics";
 import type { MentorHalf, RepHalf, ScorecardRow } from "@/lib/scorecard";
-
-const rawTable = (name: string) => (supabase as unknown as SupabaseClient).from(name);
 
 const keys = {
   history: (canvasserId: string) => ["cd_scorecards", canvasserId] as const,
@@ -30,12 +27,13 @@ export function useScorecardHistory(canvasserId: string | undefined) {
     staleTime: 30_000,
     retry: false,
     queryFn: async () => {
-      const { data, error } = await rawTable("cd_scorecards")
+      const { data, error } = await supabase
+        .from("cd_scorecards")
         .select("*")
         .eq("canvasser_id", canvasserId!)
         .order("week_start", { ascending: false })
         .limit(60);
-      // Fail-open to empty until the migration lands (coaching_notes precedent).
+      // Fail-open to empty (coaching_notes precedent).
       if (error) return [] as ScorecardRow[];
       return (data ?? []) as unknown as ScorecardRow[];
     },
@@ -87,9 +85,7 @@ export function useSaveScorecard(canvasserId: string | undefined, weekStartISO: 
         | { half: "mentor"; fields: MentorHalf; mentorId: string; sign?: boolean },
     ) => {
       const base = { canvasser_id: canvasserId, week_start: weekStartISO };
-      // Plain record: rawTable is untyped (the generated types gain the
-      // table after the migration applies), and the two halves write
-      // different column sets.
+      // Plain record: the two halves write different column sets.
       const row: Record<string, unknown> =
         vars.half === "rep"
           ? {
@@ -103,9 +99,27 @@ export function useSaveScorecard(canvasserId: string | undefined, weekStartISO: 
               mentor_id: vars.mentorId,
               ...(vars.sign ? { mentor_signed_at: new Date().toISOString() } : {}),
             };
-      const { error } = await rawTable("cd_scorecards").upsert(row, {
-        onConflict: "canvasser_id,week_start",
-      });
+      const { error } = await supabase
+        .from("cd_scorecards")
+        .upsert(row as never, { onConflict: "canvasser_id,week_start" });
+      if (error) throw error;
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: keys.history(canvasserId ?? "") }),
+  });
+}
+
+/** Mentor/manager unlocks a signed week for the rep: clears mentor_signed_at
+ *  (the guard trigger frees the rep's half the moment it is NULL). The mentor
+ *  fields stay — re-signing restores the lock. RLS already scopes WHO may do
+ *  this (own-van captain, owner, office). */
+export function useReopenScorecard(canvasserId: string | undefined) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (rowId: string) => {
+      const { error } = await supabase
+        .from("cd_scorecards")
+        .update({ mentor_signed_at: null })
+        .eq("id", rowId);
       if (error) throw error;
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: keys.history(canvasserId ?? "") }),
@@ -122,7 +136,8 @@ export function useVanScorecards(memberIds: string[], weekStartISO: string) {
     staleTime: 30_000,
     retry: false,
     queryFn: async () => {
-      const { data, error } = await rawTable("cd_scorecards")
+      const { data, error } = await supabase
+        .from("cd_scorecards")
         .select("*")
         .eq("week_start", weekStartISO)
         .in("canvasser_id", memberIds);
