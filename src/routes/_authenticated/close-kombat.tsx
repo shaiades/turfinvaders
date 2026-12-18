@@ -11,8 +11,11 @@ export const Route = createFileRoute("/_authenticated/close-kombat")({
   // Owners, office staff, and the sales reps themselves — captains excluded
   // (owner decision 2026-07-29). block_cards RLS enforces the same list.
   beforeLoad: requireRoleBeforeLoad(CLOSE_KOMBAT_ROLES),
-  validateSearch: (s: Record<string, unknown>): { tab: CloseKombatPageTab } => ({
-    tab: isCloseKombatPageTab(s.tab) ? s.tab : "stats",
+  // No default here: absent/foreign values pass through as undefined so the
+  // component can pick the role's home tab (reps land on Leads, their daily
+  // driver; everyone else on Stats — owner ask 2026-12-18).
+  validateSearch: (s: Record<string, unknown>): { tab?: CloseKombatPageTab } => ({
+    ...(isCloseKombatPageTab(s.tab) ? { tab: s.tab } : {}),
   }),
   component: CloseKombatPage,
 });
