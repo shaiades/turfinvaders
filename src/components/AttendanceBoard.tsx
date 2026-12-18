@@ -193,7 +193,7 @@ export function AttendanceBoard({
                                         ? "Not yet"
                                         : "Not scored yet"
                                   }
-                                  className={`inline-flex h-7 w-7 md:h-6 md:w-6 items-center justify-center rounded-full text-[10px] font-bold text-background ${
+                                  className={`inline-flex h-9 w-9 md:h-6 md:w-6 items-center justify-center rounded-full text-[10px] font-bold text-background ${
                                     meta ? meta.dot : "bg-muted/60 text-muted-foreground"
                                   } ${row?.source === "override" ? "ring-2 ring-foreground/40" : ""} ${
                                     canEdit && !future ? "cursor-pointer" : "cursor-default"

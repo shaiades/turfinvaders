@@ -7,7 +7,7 @@
 
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { addDaysISO } from "@/lib/dates";
+import { addDaysISO, weekStartOfISO } from "@/lib/dates";
 import { fetchConfirmedByCanvasserDay } from "@/hooks/useSelfMetrics";
 import type { MentorHalf, RepHalf, ScorecardRow } from "@/lib/scorecard";
 
@@ -143,6 +143,43 @@ export function useVanScorecards(memberIds: string[], weekStartISO: string) {
         .in("canvasser_id", memberIds);
       if (error) return [] as ScorecardRow[];
       return (data ?? []) as unknown as ScorecardRow[];
+    },
+  });
+}
+
+/** The governor's data (owner audit 2026-12-18): confirmed leads per LA week
+ *  for the 13 weeks ending at the selected one, straight from daily_metrics
+ *  (the ONE confirmed source). Feeds the mentor half's trend bars and the
+ *  "weeks under the line" ladder chip — the role cards' 4-confirmed governor,
+ *  computed instead of remembered. */
+export function useWeeklyConfirmed(canvasserId: string | undefined, weekStartISO: string) {
+  return useQuery({
+    enabled: !!canvasserId,
+    queryKey: ["weekly_confirmed", canvasserId, weekStartISO],
+    staleTime: 60_000,
+    retry: false,
+    queryFn: async () => {
+      const sinceISO = addDaysISO(weekStartISO, -12 * 7);
+      const untilISO = addDaysISO(weekStartISO, 5);
+      try {
+        const rows = await fetchConfirmedByCanvasserDay({
+          sinceISO,
+          untilISO,
+          canvasserId: canvasserId!,
+        });
+        const byWeek = new Map<string, number>();
+        for (const r of rows) {
+          const ws = weekStartOfISO(r.metric_date);
+          byWeek.set(ws, (byWeek.get(ws) ?? 0) + (r.leads_confirmed ?? 0));
+        }
+        // Oldest → newest, selected week last.
+        return Array.from({ length: 13 }, (_, i) => {
+          const ws = addDaysISO(weekStartISO, (i - 12) * 7);
+          return { weekStart: ws, confirmed: byWeek.get(ws) ?? 0 };
+        });
+      } catch {
+        return [] as Array<{ weekStart: string; confirmed: number }>;
+      }
     },
   });
 }

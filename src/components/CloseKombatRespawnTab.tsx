@@ -671,7 +671,7 @@ function AdminRow({ r, recurring = false }: { r: RespawnRow | RecurringRow; recu
   );
 }
 
-function AdminRespawn() {
+export function AdminRespawn() {
   const fromWeek = laWeekStartISO(new Date());
   const queue = useRespawnQueue(fromWeek);
   const recurringQueue = useRecurringQueue();

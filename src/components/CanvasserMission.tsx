@@ -13,6 +13,7 @@ import { PlanPanel } from "@/components/PlanPanel";
 import { DailyLogPanel } from "@/components/DailyLogPanel";
 import { CanvasserStats, GrindCounter } from "@/components/CanvasserStats";
 import { ScorecardNudge, ScorecardPanel } from "@/components/ScorecardPanel";
+import { MyRecordsCard } from "@/components/EmployeeRecords";
 import { FighterCard } from "@/components/FighterCard";
 import { PaycheckCard } from "@/components/PaycheckCard";
 import type { CanvasserStatsData } from "@/hooks/useCanvasserStats";
@@ -223,11 +224,14 @@ export function CanvasserMission({
           />
         </TabsContent>
 
-        <TabsContent value="scorecard" className="mt-6">
+        <TabsContent value="scorecard" className="mt-6 space-y-4 md:space-y-6">
           {/* The weekly 1-on-1 scorecard (owner ask 2026-12-14): the rep's
               half here; the mentor fills their half from the player profile.
               A previewed player's card is read-only like every write surface. */}
           <ScorecardPanel canvasserId={userId} mode="rep" readOnly={previewing} />
+          {/* The rep's own paper trail (owner audit 2026-12-18): write-ups,
+              Comeback/Training Plans to read + acknowledge. Silent when clean. */}
+          <MyRecordsCard userId={userId} />
         </TabsContent>
       </Tabs>
     </div>

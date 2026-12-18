@@ -1504,6 +1504,43 @@ export type Database = {
         }
         Relationships: []
       }
+      employee_records: {
+        Row: {
+          acknowledged_at: string | null
+          body: string | null
+          created_at: string
+          created_by: string
+          id: string
+          title: string
+          type: string
+          user_id: string
+          visible_to_subject: boolean
+        }
+        ComputedFields: never
+        Insert: {
+          acknowledged_at?: string | null
+          body?: string | null
+          created_at?: string
+          created_by?: string
+          id?: string
+          title: string
+          type: string
+          user_id: string
+          visible_to_subject?: boolean
+        }
+        Update: {
+          acknowledged_at?: string | null
+          body?: string | null
+          created_at?: string
+          created_by?: string
+          id?: string
+          title?: string
+          type?: string
+          user_id?: string
+          visible_to_subject?: boolean
+        }
+        Relationships: []
+      }
       eod_push_log: {
         Row: {
           day_iso: string

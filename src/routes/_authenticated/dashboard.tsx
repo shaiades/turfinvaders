@@ -46,6 +46,7 @@ import { TimeClock } from "@/components/TimeClock";
 import { VanClockConsole } from "@/components/VanClockConsole";
 import { DayOffQueue } from "@/components/DayOffQueue";
 import { AttendanceBoard } from "@/components/AttendanceBoard";
+import { AdminRespawn } from "@/components/CloseKombatRespawnTab";
 import { DayOffRequestCard } from "@/components/DayOffRequestCard";
 import { ObjectionReviewPanel } from "@/components/ObjectionReviewPanel";
 import { MentorOneOnOnes } from "@/components/MentorOneOnOnes";
@@ -356,6 +357,10 @@ function HrDashboard() {
         key={`${week ?? ""}|${person ?? ""}`}
         initial={week || person ? { week, person } : undefined}
       />
+      {/* Sales-rep time off (Respawn): HR joined the approver tier in the HR
+          console build — this is her queue (same admin surface Close Kombat
+          shows the Managers). */}
+      <AdminRespawn />
     </div>
   );
 }
