@@ -9,7 +9,8 @@ import { z } from "zod";
  *  decision 2026-09-16). Captains: canvasser tier. */
 function roleCreatable(callerRoles: string[], role: AppRole): boolean {
   if (callerRoles.includes("owner")) return true;
-  if (callerRoles.includes("office_staff")) return MANAGER_GRANTABLE_ROLES.includes(role);
+  if (callerRoles.includes("office_staff") || callerRoles.includes("hr"))
+    return MANAGER_GRANTABLE_ROLES.includes(role);
   if (callerRoles.includes("captain")) return LIMITED_CREATABLE_ROLES.includes(role);
   return false;
 }
@@ -116,7 +117,11 @@ async function assertManager(context: { supabase: any; userId: string }) {
   if (error) throw new Error(error.message);
   const roles = (roleRows ?? []).map((r: { role: string }) => r.role);
   const isOwner = roles.includes("owner");
-  const isManager = isOwner || roles.includes("captain") || roles.includes("office_staff");
+  const isManager =
+    isOwner ||
+    roles.includes("captain") ||
+    roles.includes("office_staff") ||
+    roles.includes("hr"); // owner decision 2026-12-18: full HR console
   return { roles, isOwner, isManager };
 }
 

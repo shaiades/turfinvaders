@@ -24,8 +24,9 @@ export const deleteProfile = createServerFn({ method: "POST" })
     if (rolesErr) throw rolesErr;
     const callerRoles = (roles ?? []).map((r) => r.role as string);
     const isOwner = callerRoles.includes("owner");
-    if (!isOwner && !callerRoles.includes("office_staff")) {
-      throw new Error("Only Owners and Managers can delete profiles");
+    // HR deletes/archives with Manager powers (owner decision 2026-12-18).
+    if (!isOwner && !callerRoles.includes("office_staff") && !callerRoles.includes("hr")) {
+      throw new Error("Only Owners, Managers, and HR can delete profiles");
     }
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");

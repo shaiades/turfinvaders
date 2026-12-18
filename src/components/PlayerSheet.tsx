@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Link } from "@tanstack/react-router";
@@ -22,23 +23,19 @@ import { supabase } from "@/integrations/supabase/client";
 import { deleteProfile } from "@/lib/fleet.functions";
 import { getInviteTarget } from "@/lib/invites.functions";
 import { useSetUserRole } from "@/hooks/useSetUserRole";
-import {
-  ROSTER_KEYS,
-  useArchiveAgents,
-  useMoveAgents,
-  useSetVanLock,
-} from "@/hooks/useRosterActions";
+import { ROSTER_KEYS, useMoveAgents, useSetVanLock } from "@/hooks/useRosterActions";
 import { useAuth } from "@/hooks/useAuth";
 import { RepAvatar } from "@/components/RepAvatar";
 import { useRepCartoons, cartoonFor } from "@/hooks/useRepCartoons";
 import {
   assignableRolesFor,
-  isAdminRole,
+  isPeopleAdminRole,
   ROLE_LABEL,
   ROLE_TONE,
   vanlessLabel,
   type AppRole,
 } from "@/lib/role-policy";
+import { EmploymentRecord, OffboardDialog } from "@/components/EmploymentRecord";
 import type { RosterProfile, Van } from "@/hooks/useFleetRoster";
 import { DEFAULT_OFFICE } from "@/lib/offices";
 
@@ -95,10 +92,12 @@ export function PlayerSheet({
   const qc = useQueryClient();
   const { realRole } = useAuth();
   const cartoons = useRepCartoons().data;
-  const isAdminActor = isAdminRole(realRole);
+  // HR holds the people-admin powers here (owner decision 2026-12-18) — the
+  // server fns and RLS admit her the same way.
+  const isAdminActor = isPeopleAdminRole(realRole);
+  const [offboardOpen, setOffboardOpen] = useState(false);
   const setRole = useSetUserRole();
   const moveAgents = useMoveAgents(vans);
-  const archiveAgents = useArchiveAgents();
   const setVanLock = useSetVanLock();
   const deleteProfileFn = useServerFn(deleteProfile);
   const getInviteTargetFn = useServerFn(getInviteTarget);
@@ -425,20 +424,11 @@ export function PlayerSheet({
               <button
                 type="button"
                 className={btn}
-                disabled={!g.canModify || g.roles.includes("owner") || archiveAgents.isPending}
-                title="Removes them from every roster and revokes their login — history stays, reactivate anytime"
-                onClick={() => {
-                  if (
-                    confirm(
-                      `Remove "${name}" from the roster? Their login stops working and they drop off every list — history and stats stay, and you can reactivate them anytime.`,
-                    )
-                  ) {
-                    archiveAgents.mutate({ ids: g.activeIds, name });
-                    onOpenChange(false);
-                  }
-                }}
+                disabled={!g.canModify || g.roles.includes("owner")}
+                title="Offboard: reason on record, roster cleared, login revoked — history stays, reactivate anytime"
+                onClick={() => setOffboardOpen(true)}
               >
-                <Archive className="w-4 h-4 shrink-0" /> Remove
+                <Archive className="w-4 h-4 shrink-0" /> Offboard
               </button>
             )}
             {isAdminActor && g.members.length === 1 && (
@@ -462,6 +452,9 @@ export function PlayerSheet({
               </button>
             )}
           </div>
+
+          {/* Employment record: hire date + the hired/role/offboard trail. */}
+          {isAdminActor && <EmploymentRecord userId={g.repId} name={name} canModify={g.canModify} />}
 
           {/* Duplicate accounts detail — the split/cleanup path. */}
           {g.members.length > 1 && (
@@ -522,6 +515,14 @@ export function PlayerSheet({
             </div>
           )}
         </div>
+
+        <OffboardDialog
+          open={offboardOpen}
+          onOpenChange={setOffboardOpen}
+          userIds={g.activeIds}
+          name={name}
+          onDone={() => onOpenChange(false)}
+        />
       </SheetContent>
     </Sheet>
   );

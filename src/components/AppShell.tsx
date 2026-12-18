@@ -419,12 +419,16 @@ export function AppShell({ children }: { children: ReactNode }) {
       ];
     }
     if (role === "hr") {
-      // HR's three-tab app (owner asks 2026-10-15, Zuleyma): the full
-      // timesheet/attendance editor on /dashboard, the Reports console, and
-      // the Payroll ledger with run powers (create/approve — reopen stays
-      // owner-only).
+      // HR's console (owner asks 2026-10-15 + 2026-12-18 "full HR console",
+      // Zuleyma): the full timesheet/attendance editor, the whole-company
+      // 1-on-1 scorecard roster, Manage Players (invite / roles up to Mentor /
+      // offboard — PEOPLE_ADMIN_ROLES), the Reports console, and the Payroll
+      // ledger with run powers (create/approve — reopen stays owner-only).
+      // Five items: the mobile bottom bar's cap.
       return [
-        { to: "/dashboard", label: "Timesheets", icon: LayoutDashboard },
+        { to: "/dashboard", search: { tab: "timesheets" }, label: "Timesheets", icon: Clock },
+        { to: "/dashboard", search: { tab: "oneonones" }, label: "1-on-1s", icon: Target },
+        { to: "/users", label: "People", icon: Users },
         { to: "/reports", search: { tab: "exports" }, label: "Reports", icon: FileSpreadsheet },
         { to: "/reports", search: { tab: "payroll" }, label: "Payroll", icon: DollarSign },
       ];
