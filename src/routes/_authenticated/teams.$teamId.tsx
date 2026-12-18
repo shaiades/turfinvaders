@@ -163,7 +163,7 @@ function TeamDetail() {
         <div className="mt-3 flex items-center gap-3">
           <TeamBadge name={team.name} color={team.color} />
           <span className="text-xs text-muted-foreground">
-            Captain · <span className="text-foreground">{team.captainName}</span>
+            Mentor · <span className="text-foreground">{team.captainName}</span>
           </span>
         </div>
       </div>
@@ -200,9 +200,7 @@ function TeamDetail() {
 
       <ArcadePanel title="Roster">
         {members.length === 0 ? (
-          <div className="text-sm text-muted-foreground">
-            No canvassers assigned to this Van yet.
-          </div>
+          <div className="text-sm text-muted-foreground">No CD Reps assigned to this Van yet.</div>
         ) : (
           <ol className="divide-y divide-border">
             {members.map((m, i) => (

@@ -47,7 +47,7 @@ const PLAN_WORDS: Record<
     noun: "doors",
     action: "Knocks",
     verb: "knock",
-    starter: "aim for the starter target — 90 doors a day",
+    starter: "aim for the company bar — 100 doors a day",
   },
   dials: {
     noun: "dials",
@@ -165,6 +165,17 @@ export function PlanPanel({
       <div className="space-y-6">
         <HorizonToggle value={horizon} onChange={setHorizon} />
 
+        {/* The company bar (role cards + the weekly 1-on-1 scorecard, owner
+            2026-12-15): the fixed weekly targets every plan should clear —
+            shown right where the rep builds the plan. */}
+        <p className="text-[11px] text-muted-foreground -mt-2">
+          The bar every week:{" "}
+          <span className="text-foreground font-semibold">8+ confirmed leads</span> ·{" "}
+          <span className="text-foreground font-semibold">4+ sits</span> ·{" "}
+          <span className="text-foreground font-semibold">50%+ sit rate</span> — what your 1-on-1
+          scorecard grades.
+        </p>
+
         {math.ready && math.goalMet && (
           <div className="rounded-lg border-2 border-[color-mix(in_oklab,var(--victory)_55%,transparent)] bg-[color-mix(in_oklab,var(--victory)_10%,var(--surface))] p-6 text-center">
             <div className="font-display text-2xl text-victory">
@@ -269,10 +280,9 @@ export function PlanPanel({
                 icon={<Trophy className="w-4 h-4" />}
               />
             </div>
-            <div className="mt-3 text-[10px] font-display uppercase tracking-widest text-muted-foreground border-t border-border pt-3 flex justify-between flex-wrap gap-2">
-              <span>
-                Earned so far · {formatCurrency(math.earned)} of {formatCurrency(goal)}
-              </span>
+            {/* "Earned so far" left — the Paycheck card is the ONE goal-progress
+                home (audit 2026-12-15); the projection has no home but here. */}
+            <div className="mt-3 text-[10px] font-display uppercase tracking-widest text-muted-foreground border-t border-border pt-3 flex justify-end">
               <span>Projected future base · {formatCurrency(math.futureBase)}</span>
             </div>
           </div>

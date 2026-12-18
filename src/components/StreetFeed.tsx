@@ -17,7 +17,6 @@ const KIND_ICON: Record<string, string> = {
   van_lead: "🏁",
   bounty: "⏱️",
   sale: "💰",
-  boss: "⚔️",
   badge: "🏅",
   sit: "🎯",
   dojo: "🥋",

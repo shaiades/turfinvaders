@@ -288,7 +288,7 @@ export const importHistoricalCsv = createServerFn({ method: "POST" })
         user_metadata: { display_name: name, source: "csv_import" },
       });
       if (cErr || !created.user) {
-        errors.push({ row: 0, reason: `Could not auto-create canvasser ${name}: ${cErr?.message ?? "unknown"}` });
+        errors.push({ row: 0, reason: `Could not auto-create CD Rep ${name}: ${cErr?.message ?? "unknown"}` });
         return null;
       }
       // Assign default team_id if requested.

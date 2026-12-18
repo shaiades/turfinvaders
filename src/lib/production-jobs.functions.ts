@@ -47,7 +47,7 @@ export const refreshActiveJobs = createServerFn({ method: "POST" })
     if (roleErr) throw new Error(roleErr.message);
     const roles = (roleRows ?? []).map((r: { role: string }) => r.role);
     if (!roles.includes("owner") && !roles.includes("office_staff") && !roles.includes("captain")) {
-      throw new Error("Only Captains, Owners or Managers can refresh active jobs.");
+      throw new Error("Only Mentors, Owners or Managers can refresh active jobs.");
     }
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");

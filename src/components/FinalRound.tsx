@@ -2,18 +2,17 @@
 // 2026-11-03, Tier 3). Kombat's psychology on the Tier 2 ledger: a belt
 // ladder of STATUS trophies, weekly fight ROUNDs, a days-left bell, FINISH
 // HIM inside 25 pts of the next belt, and a straight-line pace line ("on
-// pace for RED"). The ONE pot of money is the $100K Boss — $1,500 per $100K
-// sold, straight from the pay engine (owner mandate 2026-11-04: no separate
-// belt cash) — so the BossMeter sits on this tab as THE prize. Standings
-// re-weight the ledger in code (finalePoints) so sits and confirmed leads
-// dominate. Config lives in arcade_rules.finale (ArcadeRulesAdmin edits it
-// live); this tab only renders once the owner sets the window.
+// pace for RED"). Belts are status; the money is the role-cards pay plan
+// itself (2026-12-07: hourly tiers + commission — the $100K Boss bonus
+// retired with November as its last month). Standings re-weight the ledger
+// in code (finalePoints) so sits and confirmed leads dominate. Config lives
+// in arcade_rules.finale (ArcadeRulesAdmin edits it live); this tab only
+// renders once the owner sets the window.
 
 import { useEffect, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { ArcadePanel, ArcadeSkeleton, metricText } from "@/components/arcade";
-import { BossMeter } from "@/components/BossMeter";
 import { RepAvatar } from "@/components/RepAvatar";
 import { useRepCartoons, cartoonFor } from "@/hooks/useRepCartoons";
 import { useArcadeScore } from "@/hooks/useArcadeScore";
@@ -21,6 +20,7 @@ import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import { playArcadeSound, haptic } from "@/lib/arcade-fx";
 import { rewardToast } from "@/lib/reward-toast";
 import { isNonPersonName } from "@/lib/lead-sources";
+import { isDeskCrew } from "@/lib/vanwars";
 import { laTodayISO } from "@/lib/dates";
 import { BELT_ACCENT } from "@/lib/kombat-month";
 import {
@@ -96,11 +96,17 @@ export function FinalRound({ selfId }: { selfId: string | undefined }) {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("profiles")
-        .select("id, display_name")
+        // teams must be disambiguated: profiles↔teams also relate via
+        // teams.captain_id, so a bare teams(name) is ambiguous (PGRST201).
+        .select("id, display_name, teams!profiles_team_fk(name)")
         .in("id", ids);
       if (error) throw error;
-      const m = new Map<string, string>();
-      for (const p of data ?? []) m.set(p.id, p.display_name ?? "Unknown");
+      const m = new Map<string, { name: string; desk: boolean }>();
+      for (const p of data ?? [])
+        m.set(p.id, {
+          name: p.display_name ?? "Unknown",
+          desk: isDeskCrew((p.teams as { name: string | null } | null)?.name),
+        });
       return m;
     },
   });
@@ -111,12 +117,17 @@ export function FinalRound({ selfId }: { selfId: string | undefined }) {
       .map(([id, byCat]) => ({
         id,
         pts: finalePoints(byCat, rules),
-        name: namesQ.data?.get(id) ?? "Unknown",
+        name: namesQ.data?.get(id)?.name ?? "Unknown",
+        desk: namesQ.data?.get(id)?.desk ?? false,
       }))
-      .filter((r) => !isNonPersonName(r.name))
+      // Confirmation-desk ledger rows are office results, not field results —
+      // they never rank on the canvasser tournament (owner, 2026-11-23; same
+      // desk-crew rule as useArcadeLadder). The viewer's OWN row survives so a
+      // confirmer's belt/pace cards keep reading their numbers.
+      .filter((r) => !isNonPersonName(r.name) && (!r.desk || r.id === selfId))
       .sort((a, b) => b.pts - a.pts);
     return rows;
-  }, [ledger.data, namesQ.data, rules]);
+  }, [ledger.data, namesQ.data, rules, selfId]);
 
   const me = standings.find((r) => r.id === selfId);
   const myPts = me?.pts ?? 0;
@@ -151,8 +162,7 @@ export function FinalRound({ selfId }: { selfId: string | undefined }) {
         playArcadeSound("levelup");
         haptic([40, 60, 40, 60, 90]);
         rewardToast(`🥋 ${myBelt.label.toUpperCase()} EARNED`, {
-          description:
-            "FINAL ROUND belt secured — and every sit keeps draining the $100K Boss.",
+          description: "FINAL ROUND belt secured — keep stacking sits and sales.",
           duration: 8000,
         });
         if (!reduced) {
@@ -225,9 +235,7 @@ export function FinalRound({ selfId }: { selfId: string | undefined }) {
                 <span style={{ color: myBelt ? beltColor(myBelt.key) : undefined }}>
                   {myBelt ? `🥋 ${myBelt.label}` : "No belt yet"}
                 </span>
-                <span className={metricText(myPts, "text-neon")}>
-                  {Math.round(myPts)} pts
-                </span>
+                <span className={metricText(myPts, "text-neon")}>{Math.round(myPts)} pts</span>
               </div>
               {nxt && !over && (
                 <>
@@ -251,9 +259,7 @@ export function FinalRound({ selfId }: { selfId: string | undefined }) {
                   </div>
                   {pace && pace.perDayToNext > 0 && (
                     <p className="mt-1 text-center font-display text-[9px] uppercase tracking-widest text-muted-foreground">
-                      {pace.projectedTier
-                        ? `On pace for ${pace.projectedTier.label} · `
-                        : ""}
+                      {pace.projectedTier ? `On pace for ${pace.projectedTier.label} · ` : ""}
                       {Math.ceil(pace.perDayToNext)} pts/day takes {nxt.next.label}
                     </p>
                   )}
@@ -263,10 +269,6 @@ export function FinalRound({ selfId }: { selfId: string | undefined }) {
           )}
         </div>
       </ArcadePanel>
-
-      {/* THE prize — the $100K Boss. $1,500 per $100K sold, straight from
-          the pay engine; belts below are the bragging rights. */}
-      {selfId && <BossMeter userId={selfId} />}
 
       {/* Belt ladder — status trophies that make the climb concrete. */}
       <ArcadePanel title="Belt ladder">
@@ -298,8 +300,8 @@ export function FinalRound({ selfId }: { selfId: string | undefined }) {
           })}
         </div>
         <p className="px-1 pb-1 text-center font-display text-[8px] uppercase tracking-widest text-muted-foreground/70">
-          Belts are bragging rights — the cash is the boss: $1,500 for every $100K sold.
-          Sits & confirmed leads score heaviest.
+          Belts are bragging rights — the cash is your pay plan: every point moves your rate, every
+          sale pays commission. Sits &amp; confirmed leads score heaviest.
         </p>
       </ArcadePanel>
 
@@ -309,7 +311,9 @@ export function FinalRound({ selfId }: { selfId: string | undefined }) {
           <ArcadeSkeleton className="h-28" />
         ) : standings.length === 0 ? (
           <p className="px-1 py-3 text-center font-display text-[10px] uppercase tracking-widest text-muted-foreground">
-            {preStart ? "Qualifying — the board fills when the bell rings." : "No points yet — first blood takes White Belt."}
+            {preStart
+              ? "Qualifying — the board fills when the bell rings."
+              : "No points yet — first blood takes White Belt."}
           </p>
         ) : (
           <ol className="space-y-1 px-1 pb-1">
@@ -320,7 +324,9 @@ export function FinalRound({ selfId }: { selfId: string | undefined }) {
                 <li
                   key={r.id}
                   className={`flex min-h-11 items-center gap-2 rounded-lg border px-2 py-1 md:min-h-0 ${
-                    self ? "border-[var(--neon)]/60 bg-[color-mix(in_oklab,var(--neon)_8%,transparent)]" : "border-border/60"
+                    self
+                      ? "border-[var(--neon)]/60 bg-[color-mix(in_oklab,var(--neon)_8%,transparent)]"
+                      : "border-border/60"
                   }`}
                 >
                   <span className="w-6 shrink-0 text-right font-display text-[10px] text-muted-foreground">

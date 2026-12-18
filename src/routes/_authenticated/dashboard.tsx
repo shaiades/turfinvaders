@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { createFileRoute, Link, Navigate } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
-import { isAdminRole } from "@/lib/roles";
+import { isAdminRole, isOfficeWorkerRole } from "@/lib/roles";
 import { destinationByRole } from "@/lib/redirect-by-role";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRealtimeInvalidate } from "@/hooks/useRealtimeInvalidate";
@@ -46,7 +46,9 @@ import { TimeClock } from "@/components/TimeClock";
 import { TimeClockReviewQueue } from "@/components/TimeClockReviewQueue";
 import { VanClockConsole } from "@/components/VanClockConsole";
 import { DayOffQueue } from "@/components/DayOffQueue";
+import { DayOffRequestCard } from "@/components/DayOffRequestCard";
 import { ObjectionReviewPanel } from "@/components/ObjectionReviewPanel";
+import { MentorOneOnOnes } from "@/components/MentorOneOnOnes";
 import { CoachTriggersCard } from "@/components/CoachTriggersCard";
 import { CaptainVanWarsCard } from "@/components/CaptainVanWarsCard";
 import { ShoutoutComposer } from "@/components/ShoutoutComposer";
@@ -67,11 +69,18 @@ import { Zap, Truck, FileSpreadsheet, UserPlus } from "lucide-react";
 // role's view coerces foreign values into its own set (OwnerDashboard →
 // "dispatch", CanvasserMission → "log") so shadcn Tabs never gets a value
 // with no matching trigger.
-const OWNER_TABS = ["dispatch", "timesheets", "payroll", "settings"] as const;
+const OWNER_TABS = ["dispatch", "oneonones", "timesheets", "payroll", "settings"] as const;
 type OwnerTab = (typeof OWNER_TABS)[number];
-type DashboardTab = OwnerTab | CanvasserTab;
+// The mentor's Command tabs (owner ask 2026-12-18). "board" not "dispatch":
+// the logo link carries ?tab=dispatch, which must keep coercing mentors to
+// their Crew default, not deep-linking the dispatch board.
+const CAPTAIN_TABS = ["crew", "scoreboard", "board"] as const;
+type CaptainTab = (typeof CAPTAIN_TABS)[number];
+type DashboardTab = OwnerTab | CanvasserTab | CaptainTab;
 
 const isOwnerTab = (t: unknown): t is OwnerTab => (OWNER_TABS as readonly unknown[]).includes(t);
+const isCaptainTab = (t: unknown): t is CaptainTab =>
+  (CAPTAIN_TABS as readonly unknown[]).includes(t);
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
   head: () => ({ meta: [{ title: "Dashboard — Turf Invaders" }] }),
@@ -88,7 +97,7 @@ export const Route = createFileRoute("/_authenticated/dashboard")({
     const person =
       typeof s.person === "string" && s.person.trim() ? s.person.slice(0, 80) : undefined;
     return {
-      tab: isOwnerTab(t) || isCanvasserTab(t) ? t : "dispatch",
+      tab: isOwnerTab(t) || isCanvasserTab(t) || isCaptainTab(t) ? t : "dispatch",
       ...(week ? { week } : {}),
       ...(person ? { person } : {}),
     };
@@ -138,6 +147,8 @@ function Dashboard() {
   if (role === "bookkeeper") return <Navigate to="/reports" search={{ tab: "exports" }} replace />;
   // HR's home is the full timesheet/attendance editor (owner ask 2026-10-15).
   if (role === "hr") return <HrDashboard />;
+  // Office workers' home is the Office Portal (clock + time off).
+  if (isOfficeWorkerRole(role)) return <Navigate to="/office" search={{ tab: "clock" }} replace />;
   if (role === "captain")
     return <CaptainDashboard teamId={teamId} visibility={!!settings?.global_visibility} />;
   return user?.id ? (
@@ -229,9 +240,7 @@ function NoRole() {
     }
     setPicked(role);
     toast.success(
-      role === "canvasser"
-        ? "Canvasser it is — clipboard ready!"
-        : "Closer confirmed — sharpen up!",
+      role === "canvasser" ? "CD Rep it is — clipboard ready!" : "Closer confirmed — sharpen up!",
     );
   }
 
@@ -244,7 +253,7 @@ function NoRole() {
         </p>
         <div className="mt-5 grid gap-3">
           <NeonButton tone="turf-pink" disabled={saving} onClick={() => chooseRole("canvasser")}>
-            Canvasser — I knock doors
+            CD Rep — I knock doors
           </NeonButton>
           <NeonButton tone="kombat-gold" disabled={saving} onClick={() => chooseRole("sales_rep")}>
             Sales Rep — I close deals
@@ -265,13 +274,13 @@ function NoRole() {
     <ArcadeCard glow className="p-8 text-center max-w-md mx-auto">
       <h1 className="font-display text-base text-neon">PLAYER CREATED</h1>
       <p className="mt-3 text-sm text-muted-foreground">
-        Your account is live — an Owner or Captain now confirms your role
+        Your account is live — an Owner or Mentor now confirms your role
         {requested === "sales_rep" ? " (you asked for Sales Rep)" : ""}
-        {requested === "canvasser" ? " (you asked for Canvasser)" : ""} and van. The moment that
+        {requested === "canvasser" ? " (you asked for CD Rep)" : ""} and van. The moment that
         happens {destination} — nothing to refresh, no need to sign out.
       </p>
       <p className="mt-3 text-xs text-muted-foreground">
-        Starting a shift right now? Ping your Captain to activate you on the spot. Heads up: if you
+        Starting a shift right now? Ping your Mentor to activate you on the spot. Heads up: if you
         signed up under a different name than the office uses for you, that's usually why you're
         waiting.
       </p>
@@ -285,7 +294,7 @@ function NoRole() {
         disabled={saving}
         className="mt-4 text-[10px] text-muted-foreground underline underline-offset-2 hover:text-foreground min-h-11 md:min-h-0"
       >
-        Wrong side? Switch to {requested === "canvasser" ? "Sales Rep" : "Canvasser"}
+        Wrong side? Switch to {requested === "canvasser" ? "Sales Rep" : "CD Rep"}
       </button>
     </ArcadeCard>
   );
@@ -312,6 +321,7 @@ function VisibilityChip({ on }: { on: boolean }) {
  *  elsewhere (?week=&person=) land the same way they do for Admins. */
 function HrDashboard() {
   const { week, person } = Route.useSearch();
+  const { user } = useAuth();
   return (
     <div className="space-y-4 md:space-y-6">
       <h1 className="font-display text-lg md:text-2xl text-foreground">TIME &amp; ATTENDANCE</h1>
@@ -319,6 +329,14 @@ function HrDashboard() {
         title="Alerts on this device"
         description="One switch: flagged punches and day-off requests ping you here once it's on."
       />
+      {/* HR punches a clock too (owner ask 2026-11-23: office staff clock in;
+          the hr role can't also hold `office`, so her clock lives here). */}
+      {user?.id ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <TimeClock userId={user.id} />
+          <DayOffRequestCard userId={user.id} />
+        </div>
+      ) : null}
       <TimesheetEditor
         key={`${week ?? ""}|${person ?? ""}`}
         initial={week || person ? { week, person } : undefined}
@@ -399,6 +417,7 @@ function OwnerDashboard({ visibility }: { visibility: boolean }) {
         <div className="-mx-4 sm:mx-0 overflow-x-auto scrollbar-hide">
           <TabsList className="bg-surface flex w-max min-w-full flex-nowrap whitespace-nowrap px-4 sm:px-0">
             <TabsTrigger value="dispatch">Fleet Dispatch</TabsTrigger>
+            <TabsTrigger value="oneonones">1-on-1s</TabsTrigger>
             <TabsTrigger value="timesheets">Timesheets</TabsTrigger>
             <TabsTrigger value="payroll">Payroll</TabsTrigger>
             <TabsTrigger value="settings">Settings</TabsTrigger>
@@ -413,6 +432,13 @@ function OwnerDashboard({ visibility }: { visibility: boolean }) {
               pings needing a cover rep or a push call. Nothing on a quiet day. */}
           <StillInHouseQueue />
           <FleetDispatch />
+        </TabsContent>
+        <TabsContent value="oneonones" className="mt-0 space-y-4">
+          {/* The weekly 1-on-1 scorecards, whole company at a glance (owner
+              ask 2026-12-15): every van, who's filled their half, who's
+              signed off. Rows open the rep's profile, where the full card
+              sits at the top — managers can fill the mentor half there. */}
+          <MentorOneOnOnes teamId={null} />
         </TabsContent>
         <TabsContent value="timesheets" className="mt-0">
           {/* Keyed so a payroll "timesheets" deep link re-applies even when
@@ -452,16 +478,30 @@ function OwnerDashboard({ visibility }: { visibility: boolean }) {
   );
 }
 /* ============ CAPTAIN ============ */
+/** The mentor's Command view, one job per tab (owner ask 2026-12-18 — "like
+ *  Apple, super self intuitive"):
+ *    Crew       — the daily people ritual: alerts switch, van clock, the
+ *                 approve/review queues, weekly 1-on-1s, timesheet fixes.
+ *    Scoreboard — the numbers: live leads, Van Wars, the Command Center
+ *                 stats, other vans.
+ *    Board      — the dispatch board + active-jobs map.
+ *  Inactive tabs don't render (Radix unmount), so opening Command no longer
+ *  fires the dispatch board's and Command Center's heavy queries until the
+ *  mentor actually goes there — most opens are Crew. Tab selection rides the
+ *  route's ?tab=, Mission-style: foreign values (logo links carry
+ *  ?tab=dispatch) coerce to Crew in RENDER only, never a URL rewrite. */
 function CaptainDashboard({ teamId, visibility }: { teamId: string | null; visibility: boolean }) {
-  const { user } = useAuth();
   const { data: leads } = useTodayLeads();
+  const { tab: rawTab } = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const tab: CaptainTab = isCaptainTab(rawTab) ? rawTab : "crew";
   // The one Add Player dialog (2026-09-16) — defaults new players onto the
   // captain's own van.
   const [addOpen, setAddOpen] = useState(false);
   const [crewSheetsOpen, setCrewSheetsOpen] = useState(false);
   const { data: dispatchVans = [] } = useDispatchVans({ enabled: addOpen });
   // Day / Week / Month selector — defaults to the pay week, matching the old
-  // week-to-date board, and drives every panel below the live counter.
+  // week-to-date board, and drives every Scoreboard panel below the counter.
   const rangeControls = useDateRange({ initialTab: "week" });
   const { range } = rangeControls;
 
@@ -489,8 +529,9 @@ function CaptainDashboard({ teamId, visibility }: { teamId: string | null; visib
   // Cross-van cards read daily_metrics (the leaderboard pipeline) — one
   // aggregated row per canvasser/day, far cheaper than summing raw logs.
   // (Captains CAN read other vans' logs since 20260803010000; perf choice.)
+  // Gated on the Scoreboard tab being open — its only consumer.
   const otherVansQuery = useQuery({
-    enabled: visibility,
+    enabled: visibility && tab === "scoreboard",
     queryKey: ["captain_other_vans", range.startISO, range.endISO],
     queryFn: async () => {
       const [teamsRes, profilesRes, logsRes] = await Promise.all([
@@ -587,18 +628,17 @@ function CaptainDashboard({ teamId, visibility }: { teamId: string | null; visib
   const myTeam = teamQuery.data ?? { id: teamId ?? "", name: "Unassigned", color: "#10b981" };
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-4 md:space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <div className="text-[10px] font-display uppercase tracking-widest text-muted-foreground">
-            Captain View
+            Mentor View
           </div>
           <h1 className="font-display text-2xl text-neon mt-1 flex items-center gap-3">
             <TeamBadge name={myTeam.name} color={myTeam.color} />
           </h1>
         </div>
         <div className="flex items-center gap-3">
-          <VisibilityChip on={visibility} />
           <Button variant="outline" className="gap-2" onClick={() => setAddOpen(true)}>
             <UserPlus className="h-4 w-4" />+ Add Team Member
           </Button>
@@ -611,127 +651,162 @@ function CaptainDashboard({ teamId, visibility }: { teamId: string | null; visib
         </div>
       </div>
 
-      {/* The captain's own punching lives on Mission (owner call 2026-09-12);
-          the CREW's clock lives here. Van Clock = one-tap bulk punches for
-          the whole van (owner ask 2026-10-01): clock in, unpaid lunch out/in,
-          clock out — "now"-only, skip-and-report, fully audited. */}
-      {teamId && <VanClockConsole teamId={teamId} />}
-      {/* Flagged punches for THIS van — captains approve or escalate
-          (owner directive 2026-08-24). Renders nothing when clean; the
-          alerts card below it stays so push can be enabled any time. */}
-      <TimeClockReviewQueue teamId={teamId} />
-      {/* Crew day-off requests awaiting this captain (approve/deny with a
-          note; the RPC blocks self-review). Silent when empty. */}
-      <DayOffQueue teamId={teamId} />
-      {/* Dojo takes from THIS van awaiting review (owner decision 2026-10-15:
-          captains coach their own crew). RLS scopes the queue to the van;
-          the review RPC enforces same-team + no self-review server-side. */}
-      <ObjectionReviewPanel variant="captain" />
-      {/* Crew time corrections — the same audited editor the office uses,
-          scoped to this van (own team only, never the captain's own entries;
-          the RPCs enforce both). Collapsed: edits are the exception. */}
-      {teamId &&
-        (crewSheetsOpen ? (
-          <TimesheetEditor scope={{ teamId }} />
-        ) : (
-          <button
-            type="button"
-            onClick={() => setCrewSheetsOpen(true)}
-            className="w-full min-h-11 rounded border border-border/60 text-[10px] font-display uppercase tracking-widest text-muted-foreground hover:text-neon hover:border-neon/40 transition-colors"
-          >
-            Crew Timesheets · fix punches
-          </button>
-        ))}
-      <PushAlertsCard />
-
-      {/* Van-level Live Lead Counter */}
-      <ArcadeCard className="p-5 flex items-center justify-between gap-4 flex-wrap">
-        <div className="flex items-center gap-3">
-          <Truck className="w-5 h-5 text-neon" />
-          <div>
-            <div className="text-[10px] font-display uppercase tracking-widest text-muted-foreground">
-              Live · This Van
-            </div>
-            <div className="font-display text-sm text-neon mt-0.5">
-              {myTeam.name.toUpperCase()} · LEADS TODAY
-            </div>
-          </div>
+      <Tabs
+        value={tab}
+        onValueChange={(v) => navigate({ search: { tab: v as CaptainTab }, replace: true })}
+        className="space-y-4 md:space-y-6"
+      >
+        <div className="-mx-4 sm:mx-0 overflow-x-auto scrollbar-hide">
+          <TabsList className="bg-surface flex w-max min-w-full flex-nowrap whitespace-nowrap px-4 sm:px-0">
+            <TabsTrigger value="crew">Crew</TabsTrigger>
+            <TabsTrigger value="scoreboard">Scoreboard</TabsTrigger>
+            <TabsTrigger value="board">Board</TabsTrigger>
+          </TabsList>
         </div>
-        <LiveLeadCounter value={leads.byTeam[myTeam.id] ?? 0} size="md" accent="victory" />
-      </ArcadeCard>
 
-      {/* §5 — this captain's crew standing in the weekly Van Wars race. */}
-      <CaptainVanWarsCard teamId={teamId} />
-
-      {/* Day / Week / Month — governs the Command Center, team stats, and Other Vans */}
-      <RangeTabs controls={rangeControls} />
-
-      {teamId ? (
-        van ? (
-          <CommandCenter
-            teamId={teamId}
-            range={{ startISO: range.startISO, endISO: range.endISO, label: range.label }}
+        {/* ── CREW — the daily people ritual, top to bottom ────────────── */}
+        <TabsContent value="crew" className="mt-0 space-y-4 md:space-y-6">
+          {/* The one switch that makes the phone part of the job work —
+              first, so no mentor misses it (owner ask 2026-12-18). */}
+          <PushAlertsCard
+            title="Alerts"
+            description="One switch per device: flagged punches, day-off requests, Dojo takes and 1-on-1 sign-offs all ping you here."
           />
-        ) : teamQuery.isSuccess ? (
-          <NoVanCard />
-        ) : (
-          <div className="text-sm text-muted-foreground">Loading van…</div>
-        )
-      ) : (
-        <NoVanCard />
-      )}
+          {/* The captain's own punching lives on Mission (owner call
+              2026-09-12); the CREW's clock lives here. Van Clock = one-tap
+              bulk punches for the whole van (owner ask 2026-10-01). */}
+          {teamId && <VanClockConsole teamId={teamId} />}
+          {/* Flagged punches for THIS van — captains approve or escalate
+              (owner directive 2026-08-24). Renders nothing when clean. */}
+          <TimeClockReviewQueue teamId={teamId} />
+          {/* Crew day-off requests awaiting this captain (approve/deny with a
+              note; the RPC blocks self-review). Silent when empty. */}
+          <DayOffQueue teamId={teamId} />
+          {/* Dojo takes from THIS van awaiting review (owner decision
+              2026-10-15: captains coach their own crew). RLS scopes the
+              queue; the review RPC enforces same-team + no self-review. */}
+          <ObjectionReviewPanel variant="captain" />
+          {/* Weekly 1-on-1 scorecards, whole van at a glance (owner ask
+              2026-12-15): who's filled their half, who's signed off. Rows
+              link to the rep's profile, where the full card lives. */}
+          {teamId && <MentorOneOnOnes teamId={teamId} />}
+          {/* Crew time corrections — the same audited editor the office uses,
+              scoped to this van (own team only, never the captain's own
+              entries; the RPCs enforce both). Collapsed: edits are rare. */}
+          {teamId &&
+            (crewSheetsOpen ? (
+              <TimesheetEditor scope={{ teamId }} />
+            ) : (
+              <button
+                type="button"
+                onClick={() => setCrewSheetsOpen(true)}
+                className="w-full min-h-11 rounded border border-border/60 text-[10px] font-display uppercase tracking-widest text-muted-foreground hover:text-neon hover:border-neon/40 transition-colors"
+              >
+                Crew Timesheets · fix punches
+              </button>
+            ))}
+        </TabsContent>
 
-      {/* "10 doors around every active job" (owner ask 2026-11-04): every
-          In Progress Tidal job with this week's door count inside its ring,
-          plus the captain's on-demand Monday refresh. */}
-      <ActiveJobsCommand />
-
-      {van && (
-        <>
-          {/* The full dispatch board — same columns as the owner's Fleet
-              Dispatch tab, scoped to this van (owner, 2026-08-25). It brings
-              its own Day/Week/Month range; the page RangeTabs above govern
-              only the Command Center, stat cards, and roster. */}
-          <StillInHouseQueue />
-          <FleetDispatch readOnly focusTeamId={teamId} />
-        </>
-      )}
-
-      {visibility ? (
-        <ArcadePanel title="Other Vans">
-          <div className="grid sm:grid-cols-2 gap-4">
-            {(otherVansQuery.data?.teams ?? [])
-              .filter((t) => t.id !== teamId)
-              .map((t) => {
-                const tt = otherVansQuery.data?.perTeam.get(t.id) ?? {
-                  submits: 0,
-                  confirmed: 0,
-                  sales: 0,
-                };
-                return (
-                  <ArcadeCard key={t.id} asChild className="hover:arcade-card-glow">
-                    <Link to="/teams/$teamId" params={{ teamId: t.id }}>
-                      <div className="flex items-center justify-between mb-3">
-                        <TeamBadge name={t.name} color={t.color ?? "#10b981"} />
-                        <LiveLeadCounter value={leads.byTeam[t.id] ?? 0} size="sm" label="LEADS" />
-                      </div>
-                      <div className="grid grid-cols-3 gap-2">
-                        <Mini label="Submits" value={tt.submits.toLocaleString()} />
-                        <Mini label="Confirmed" value={tt.confirmed.toLocaleString()} />
-                        <Mini label="Sales" value={tt.sales.toLocaleString()} />
-                      </div>
-                    </Link>
-                  </ArcadeCard>
-                );
-              })}
+        {/* ── SCOREBOARD — the numbers ─────────────────────────────────── */}
+        <TabsContent value="scoreboard" className="mt-0 space-y-4 md:space-y-6">
+          <div className="flex justify-end">
+            <VisibilityChip on={visibility} />
           </div>
-        </ArcadePanel>
-      ) : (
-        <ArcadeCard className="p-5 text-sm text-muted-foreground flex items-center gap-2">
-          <Zap className="w-4 h-4" /> Global Visibility is off. Only your van is visible. Ask the
-          Owner to flip it on for cross-team views.
-        </ArcadeCard>
-      )}
+          {/* Van-level Live Lead Counter */}
+          <ArcadeCard className="p-5 flex items-center justify-between gap-4 flex-wrap">
+            <div className="flex items-center gap-3">
+              <Truck className="w-5 h-5 text-neon" />
+              <div>
+                <div className="text-[10px] font-display uppercase tracking-widest text-muted-foreground">
+                  Live · This Van
+                </div>
+                <div className="font-display text-sm text-neon mt-0.5">
+                  {myTeam.name.toUpperCase()} · LEADS TODAY
+                </div>
+              </div>
+            </div>
+            <LiveLeadCounter value={leads.byTeam[myTeam.id] ?? 0} size="md" accent="victory" />
+          </ArcadeCard>
+
+          {/* §5 — this captain's crew standing in the weekly Van Wars race. */}
+          <CaptainVanWarsCard teamId={teamId} />
+
+          {/* Day / Week / Month — governs the Command Center and Other Vans */}
+          <RangeTabs controls={rangeControls} />
+
+          {teamId ? (
+            van ? (
+              <CommandCenter
+                teamId={teamId}
+                range={{ startISO: range.startISO, endISO: range.endISO, label: range.label }}
+              />
+            ) : teamQuery.isSuccess ? (
+              <NoVanCard />
+            ) : (
+              <div className="text-sm text-muted-foreground">Loading van…</div>
+            )
+          ) : (
+            <NoVanCard />
+          )}
+
+          {visibility ? (
+            <ArcadePanel title="Other Vans">
+              <div className="grid sm:grid-cols-2 gap-4">
+                {(otherVansQuery.data?.teams ?? [])
+                  .filter((t) => t.id !== teamId)
+                  .map((t) => {
+                    const tt = otherVansQuery.data?.perTeam.get(t.id) ?? {
+                      submits: 0,
+                      confirmed: 0,
+                      sales: 0,
+                    };
+                    return (
+                      <ArcadeCard key={t.id} asChild className="hover:arcade-card-glow">
+                        <Link to="/teams/$teamId" params={{ teamId: t.id }}>
+                          <div className="flex items-center justify-between mb-3">
+                            <TeamBadge name={t.name} color={t.color ?? "#10b981"} />
+                            <LiveLeadCounter
+                              value={leads.byTeam[t.id] ?? 0}
+                              size="sm"
+                              label="LEADS"
+                            />
+                          </div>
+                          <div className="grid grid-cols-3 gap-2">
+                            <Mini label="Submits" value={tt.submits.toLocaleString()} />
+                            <Mini label="Confirmed" value={tt.confirmed.toLocaleString()} />
+                            <Mini label="Sales" value={tt.sales.toLocaleString()} />
+                          </div>
+                        </Link>
+                      </ArcadeCard>
+                    );
+                  })}
+              </div>
+            </ArcadePanel>
+          ) : (
+            <ArcadeCard className="p-5 text-sm text-muted-foreground flex items-center gap-2">
+              <Zap className="w-4 h-4" /> Global Visibility is off. Only your van is visible. Ask
+              the Owner to flip it on for cross-team views.
+            </ArcadeCard>
+          )}
+        </TabsContent>
+
+        {/* ── BOARD — dispatch + the active-jobs map ───────────────────── */}
+        <TabsContent value="board" className="mt-0 space-y-4 md:space-y-6">
+          {/* Reps stuck in a sit who can't make their next lead — live GPS
+              pings needing a cover rep or a push call. Nothing on a quiet day. */}
+          <StillInHouseQueue />
+          {/* "10 doors around every active job" (owner ask 2026-11-04). */}
+          <ActiveJobsCommand />
+          {van ? (
+            /* The full dispatch board — same columns as the owner's Fleet
+               Dispatch tab, scoped to this van (owner, 2026-08-25). It brings
+               its own Day/Week/Month range. */
+            <FleetDispatch readOnly focusTeamId={teamId} />
+          ) : (
+            <NoVanCard />
+          )}
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }

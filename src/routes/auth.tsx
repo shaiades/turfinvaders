@@ -189,7 +189,7 @@ function AuthPage() {
                     onChange={(e) => setRequestedRole(e.target.value as RequestedRole)}
                     className="mt-1 w-full bg-surface border border-border rounded-md px-3 py-2 min-h-11 text-base focus:outline-none focus:ring-1 focus:ring-ring"
                   >
-                    <option value="canvasser">Canvasser — I knock doors</option>
+                    <option value="canvasser">CD Rep — I knock doors</option>
                     <option value="sales_rep">Sales Rep — I close deals</option>
                   </select>
                   <span className="mt-1 block text-[10px] text-muted-foreground">

@@ -12,7 +12,7 @@ import { DayOffRequestCard } from "@/components/DayOffRequestCard";
 import { PlanPanel } from "@/components/PlanPanel";
 import { DailyLogPanel } from "@/components/DailyLogPanel";
 import { CanvasserStats, GrindCounter } from "@/components/CanvasserStats";
-import { BossMeter } from "@/components/BossMeter";
+import { ScorecardNudge, ScorecardPanel } from "@/components/ScorecardPanel";
 import { FighterCard } from "@/components/FighterCard";
 import { PaycheckCard } from "@/components/PaycheckCard";
 import type { CanvasserStatsData } from "@/hooks/useCanvasserStats";
@@ -36,7 +36,8 @@ import { CalendarClock, DoorOpen, MessageSquare, PhoneCall } from "lucide-react"
 
 // "learn" left this list 2026-09-08 — Learn is a bottom-bar tab (/learn) now.
 // Old ?tab=learn deep links coerce through isCanvasserTab → last-viewed tab.
-export const CANVASSER_TABS = ["plan", "log", "stats"] as const;
+// "scorecard" (2026-12-14): the weekly 1-on-1 scorecard with the mentor.
+export const CANVASSER_TABS = ["plan", "log", "stats", "scorecard"] as const;
 export type CanvasserTab = (typeof CANVASSER_TABS)[number];
 export const isCanvasserTab = (t: unknown): t is CanvasserTab =>
   (CANVASSER_TABS as readonly unknown[]).includes(t);
@@ -136,7 +137,7 @@ export function CanvasserMission({
            never punch, sign, or request as them, so the cards go away. */
         <div className="rounded-lg border border-[var(--neon-magenta)]/40 bg-[color-mix(in_oklab,var(--neon-magenta)_8%,var(--surface))] px-4 py-3 text-xs text-muted-foreground">
           <span className="font-display uppercase tracking-widest text-[var(--neon-magenta)]">
-            Previewing {displayName ?? "a canvasser"}
+            Previewing {displayName ?? "a CD Rep"}
           </span>{" "}
           — their numbers, read-only. Clock, requests, and edits are hidden.
         </div>
@@ -176,18 +177,28 @@ export function CanvasserMission({
         />
       )}
 
+      {/* Where THIS week's 1-on-1 card stands, one tap from any tab (owner
+          ask 2026-12-15: the form was invisible behind the 4th tab). Hidden
+          while that tab is open. */}
+      <ScorecardNudge
+        canvasserId={userId}
+        hidden={tab === "scorecard"}
+        onOpen={() => setTab("scorecard")}
+      />
+
       <Tabs value={tab} onValueChange={(v) => setTab(v as CanvasserTab)}>
         <div
           className="-mx-4 px-4 sm:mx-0 sm:px-0 overflow-x-auto scrollbar-hide"
           data-tour="mission-tabs"
         >
-          <TabsList className="flex w-max min-w-full flex-nowrap whitespace-nowrap md:grid md:w-full md:grid-cols-3 bg-surface border border-border p-1 h-auto">
+          <TabsList className="flex w-max min-w-full flex-nowrap whitespace-nowrap md:grid md:w-full md:grid-cols-4 bg-surface border border-border p-1 h-auto">
             <ArcadeTab value="plan">Plan</ArcadeTab>
             {/* value stays "log" — /log's redirect, tour search params, and
                 the /mission default all deep-link it; only the label moved
                 to "Today" (owner merge 2026-09-12). */}
             <ArcadeTab value="log">Today</ArcadeTab>
             <ArcadeTab value="stats">Stats</ArcadeTab>
+            <ArcadeTab value="scorecard">1-on-1</ArcadeTab>
           </TabsList>
         </div>
 
@@ -210,6 +221,13 @@ export function CanvasserMission({
             onEditGoal={() => setTab("plan")}
             channel={channel}
           />
+        </TabsContent>
+
+        <TabsContent value="scorecard" className="mt-6">
+          {/* The weekly 1-on-1 scorecard (owner ask 2026-12-14): the rep's
+              half here; the mentor fills their half from the player profile.
+              A previewed player's card is read-only like every write surface. */}
+          <ScorecardPanel canvasserId={userId} mode="rep" readOnly={previewing} />
         </TabsContent>
       </Tabs>
     </div>
@@ -279,15 +297,11 @@ function TodayPanel({
             ? "Counts live as calls land on Dial Run. Leads credit from the Monday board."
             : `Counts live as pins land on Active Run.${
                 role === "captain"
-                  ? " Missed pins on a dead-phone day? You're the captain — flag it to the office."
-                  : " Missed pins on a dead-phone day? Tell your captain."
+                  ? " Missed pins on a dead-phone day? You're the mentor — flag it to the office."
+                  : " Missed pins on a dead-phone day? Tell your mentor."
               }`}
         </p>
       </div>
-      {/* The $100K Boss on the working surface (engagement audit §1.7) — the
-          real-money endgame was buried on the Leaders Month tab; every sit
-          and sale should be seen chipping the boss where the day happens. */}
-      <BossMeter userId={userId} />
       <DailyLogPanel
         canEditMondayUrl={false}
         overrideUserId={previewing ? userId : undefined}

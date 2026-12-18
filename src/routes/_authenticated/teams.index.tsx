@@ -60,7 +60,12 @@ function TeamsIndex() {
       for (const l of logsR.data ?? []) {
         if (!l.team_id) continue;
         const t = totalsByTeam.get(l.team_id) ?? { leads: 0, sales: 0, sits: 0 };
-        t.leads += (l.demos_sits ?? 0) + (l.sales ?? 0) + (l.no_demo ?? 0) + (l.one_legs ?? 0) + (l.future_leads ?? 0);
+        t.leads +=
+          (l.demos_sits ?? 0) +
+          (l.sales ?? 0) +
+          (l.no_demo ?? 0) +
+          (l.one_legs ?? 0) +
+          (l.future_leads ?? 0);
         t.sales += l.sales ?? 0;
         t.sits += l.demos_sits ?? 0;
         totalsByTeam.set(l.team_id, t);
@@ -105,7 +110,7 @@ function TeamsIndex() {
                 <Link to="/teams/$teamId" params={{ teamId: t.id }}>
                   <TeamBadge name={t.name} color={t.color} />
                   <div className="mt-4 text-xs text-muted-foreground">
-                    Captain · <span className="text-foreground">{t.captain}</span>
+                    Mentor · <span className="text-foreground">{t.captain}</span>
                   </div>
                   <div className="mt-4 grid grid-cols-3 gap-2">
                     <div>

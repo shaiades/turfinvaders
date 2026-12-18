@@ -437,7 +437,7 @@ function GroupRow({
         <span className="truncate">{g.display_name ?? "Unknown"}</span>
         {g.isCaptain && (
           <span className="shrink-0 text-[9px] font-display uppercase tracking-widest px-1.5 py-0.5 rounded border border-accent/60 text-accent bg-accent/10">
-            Captain
+            Mentor
           </span>
         )}
         {g.locked && (

@@ -236,6 +236,121 @@ export type Database = {
           },
         ]
       }
+      assignment_run_items: {
+        Row: {
+          assigned_user_id: string | null
+          assigned_user_name: string | null
+          created_at: string
+          id: string
+          reasons: Json
+          run_id: string
+          score: number | null
+          team_id: string | null
+          team_name: string | null
+          turf_id: string | null
+          turf_name: string | null
+          zip: string | null
+        }
+        Insert: {
+          assigned_user_id?: string | null
+          assigned_user_name?: string | null
+          created_at?: string
+          id?: string
+          reasons?: Json
+          run_id: string
+          score?: number | null
+          team_id?: string | null
+          team_name?: string | null
+          turf_id?: string | null
+          turf_name?: string | null
+          zip?: string | null
+        }
+        Update: {
+          assigned_user_id?: string | null
+          assigned_user_name?: string | null
+          created_at?: string
+          id?: string
+          reasons?: Json
+          run_id?: string
+          score?: number | null
+          team_id?: string | null
+          team_name?: string | null
+          turf_id?: string | null
+          turf_name?: string | null
+          zip?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "assignment_run_items_run_id_fkey"
+            columns: ["run_id"]
+            isOneToOne: false
+            referencedRelation: "assignment_runs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "assignment_run_items_assigned_user_id_fkey"
+            columns: ["assigned_user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "assignment_run_items_team_id_fkey"
+            columns: ["team_id"]
+            isOneToOne: false
+            referencedRelation: "teams"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "assignment_run_items_turf_id_fkey"
+            columns: ["turf_id"]
+            isOneToOne: false
+            referencedRelation: "turfs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      assignment_runs: {
+        Row: {
+          created_at: string
+          id: string
+          mode: string
+          ran_at: string
+          run_date: string
+          status: string
+          summary: Json
+          triggered_by: string | null
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          mode?: string
+          ran_at?: string
+          run_date: string
+          status?: string
+          summary?: Json
+          triggered_by?: string | null
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          mode?: string
+          ran_at?: string
+          run_date?: string
+          status?: string
+          summary?: Json
+          triggered_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "assignment_runs_triggered_by_fkey"
+            columns: ["triggered_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       attendance_overrides: {
         Row: {
           created_at: string
@@ -1463,6 +1578,39 @@ export type Database = {
         }
         Relationships: []
       }
+      invite_tokens: {
+        Row: {
+          created_at: string
+          created_by: string
+          expires_at: string
+          id: string
+          superseded_at: string | null
+          token: string
+          used_at: string | null
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          created_by: string
+          expires_at?: string
+          id?: string
+          superseded_at?: string | null
+          token?: string
+          used_at?: string | null
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          expires_at?: string
+          id?: string
+          superseded_at?: string | null
+          token?: string
+          used_at?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
       kombat_rep_aliases: {
         Row: {
           board_name: string
@@ -1746,6 +1894,32 @@ export type Database = {
           },
         ]
       }
+      mentor_contacts: {
+        Row: {
+          phone: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          phone: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          phone?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "mentor_contacts_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       monday_write_locks: {
         Row: {
           acquired_at: string
@@ -1847,6 +2021,101 @@ export type Database = {
           state?: string
         }
         Relationships: []
+      }
+      no_show_confirmers: {
+        Row: {
+          active: boolean
+          created_at: string
+          id: string
+          link_column_title: string
+          name: string
+          phone: string
+          phone_column_title: string | null
+        }
+        Insert: {
+          active?: boolean
+          created_at?: string
+          id?: string
+          link_column_title: string
+          name: string
+          phone: string
+          phone_column_title?: string | null
+        }
+        Update: {
+          active?: boolean
+          created_at?: string
+          id?: string
+          link_column_title?: string
+          name?: string
+          phone?: string
+          phone_column_title?: string | null
+        }
+        Relationships: []
+      }
+      no_show_escalations: {
+        Row: {
+          address: string | null
+          appt_time: string | null
+          board_id: string | null
+          called_at: string | null
+          card_date: string | null
+          confirmer_id: string
+          confirmer_name: string
+          created_at: string
+          customer_phone: string | null
+          id: string
+          lead_name: string | null
+          monday_item_id: string
+          monday_synced_at: string | null
+          notified_at: string | null
+          office_location: string | null
+          token: string
+        }
+        Insert: {
+          address?: string | null
+          appt_time?: string | null
+          board_id?: string | null
+          called_at?: string | null
+          card_date?: string | null
+          confirmer_id: string
+          confirmer_name: string
+          created_at?: string
+          customer_phone?: string | null
+          id?: string
+          lead_name?: string | null
+          monday_item_id: string
+          monday_synced_at?: string | null
+          notified_at?: string | null
+          office_location?: string | null
+          token?: string
+        }
+        Update: {
+          address?: string | null
+          appt_time?: string | null
+          board_id?: string | null
+          called_at?: string | null
+          card_date?: string | null
+          confirmer_id?: string
+          confirmer_name?: string
+          created_at?: string
+          customer_phone?: string | null
+          id?: string
+          lead_name?: string | null
+          monday_item_id?: string
+          monday_synced_at?: string | null
+          notified_at?: string | null
+          office_location?: string | null
+          token?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "no_show_escalations_confirmer_id_fkey"
+            columns: ["confirmer_id"]
+            isOneToOne: false
+            referencedRelation: "no_show_confirmers"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       objection_attempts: {
         Row: {
@@ -4043,15 +4312,21 @@ export type Database = {
           confirmer_dial_credit: boolean
           confirmer_recycle_credit: boolean
           created_at: string
+          daily_assignment_enabled: boolean
+          daily_assignment_excluded_teams: string[]
+          daily_assignment_rest_days: number
+          daily_assignment_turfs_per_canvasser: number
           dispatch_pairing: Json | null
           id: boolean
           incoming_leads_board_id: string | null
           live_dispatch_mode: string
+          mentor_text_enabled: boolean
           monday_api_token: string | null
           monday_template_board_id: string | null
           monday_webhook_secret: string | null
           monday_webhooks: Json
           nightly_auto_issue_enabled: boolean
+          office_timeoff_approver_ids: string[]
           ooh_autocreate: boolean
           ooh_form_url: string | null
           ooh_go_live_at: string | null
@@ -4068,15 +4343,21 @@ export type Database = {
           confirmer_dial_credit?: boolean
           confirmer_recycle_credit?: boolean
           created_at?: string
+          daily_assignment_enabled?: boolean
+          daily_assignment_excluded_teams?: string[]
+          daily_assignment_rest_days?: number
+          daily_assignment_turfs_per_canvasser?: number
           dispatch_pairing?: Json | null
           id?: boolean
           incoming_leads_board_id?: string | null
           live_dispatch_mode?: string
+          mentor_text_enabled?: boolean
           monday_api_token?: string | null
           monday_template_board_id?: string | null
           monday_webhook_secret?: string | null
           monday_webhooks?: Json
           nightly_auto_issue_enabled?: boolean
+          office_timeoff_approver_ids?: string[]
           ooh_autocreate?: boolean
           ooh_form_url?: string | null
           ooh_go_live_at?: string | null
@@ -4093,15 +4374,21 @@ export type Database = {
           confirmer_dial_credit?: boolean
           confirmer_recycle_credit?: boolean
           created_at?: string
+          daily_assignment_enabled?: boolean
+          daily_assignment_excluded_teams?: string[]
+          daily_assignment_rest_days?: number
+          daily_assignment_turfs_per_canvasser?: number
           dispatch_pairing?: Json | null
           id?: boolean
           incoming_leads_board_id?: string | null
           live_dispatch_mode?: string
+          mentor_text_enabled?: boolean
           monday_api_token?: string | null
           monday_template_board_id?: string | null
           monday_webhook_secret?: string | null
           monday_webhooks?: Json
           nightly_auto_issue_enabled?: boolean
+          office_timeoff_approver_ids?: string[]
           ooh_autocreate?: boolean
           ooh_form_url?: string | null
           ooh_go_live_at?: string | null
@@ -4441,11 +4728,15 @@ export type Database = {
           color: string
           created_at: string
           created_by: string | null
+          doors_est: number | null
+          doors_src: string | null
           id: string
           name: string
           notes: string | null
           polygon_coordinates: Json
+          source: string
           updated_at: string
+          zip: string | null
         }
         Insert: {
           assigned_at?: string | null
@@ -4454,11 +4745,15 @@ export type Database = {
           color?: string
           created_at?: string
           created_by?: string | null
+          doors_est?: number | null
+          doors_src?: string | null
           id?: string
           name: string
           notes?: string | null
           polygon_coordinates: Json
+          source?: string
           updated_at?: string
+          zip?: string | null
         }
         Update: {
           assigned_at?: string | null
@@ -4467,11 +4762,15 @@ export type Database = {
           color?: string
           created_at?: string
           created_by?: string | null
+          doors_est?: number | null
+          doors_src?: string | null
           id?: string
           name?: string
           notes?: string | null
           polygon_coordinates?: Json
+          source?: string
           updated_at?: string
+          zip?: string | null
         }
         Relationships: [
           {
@@ -4583,6 +4882,41 @@ export type Database = {
           },
         ]
       }
+      van_scrub_state: {
+        Row: {
+          pass: number
+          pass_started_at: string
+          team_id: string
+          updated_at: string
+          zip: string
+          zip_started_at: string
+        }
+        Insert: {
+          pass?: number
+          pass_started_at?: string
+          team_id: string
+          updated_at?: string
+          zip: string
+          zip_started_at?: string
+        }
+        Update: {
+          pass?: number
+          pass_started_at?: string
+          team_id?: string
+          updated_at?: string
+          zip?: string
+          zip_started_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "van_scrub_state_team_id_fkey"
+            columns: ["team_id"]
+            isOneToOne: true
+            referencedRelation: "teams"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       webhook_logs: {
         Row: {
           created_at: string
@@ -4660,6 +4994,95 @@ export type Database = {
             columns: ["captain_id"]
             isOneToOne: false
             referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      zip_performance: {
+        Row: {
+          appts: number
+          bad: number
+          confirmed: number
+          issued: number
+          last_lead_at: string | null
+          leads_30d: number
+          leads_90d: number
+          leads_all: number
+          office: string | null
+          peak_hours: number[]
+          revenue: number
+          sits: number
+          sold: number
+          source: string
+          top_city: string | null
+          updated_at: string
+          zip: string
+        }
+        Insert: {
+          appts?: number
+          bad?: number
+          confirmed?: number
+          issued?: number
+          last_lead_at?: string | null
+          leads_30d?: number
+          leads_90d?: number
+          leads_all?: number
+          office?: string | null
+          peak_hours?: number[]
+          revenue?: number
+          sits?: number
+          sold?: number
+          source?: string
+          top_city?: string | null
+          updated_at?: string
+          zip: string
+        }
+        Update: {
+          appts?: number
+          bad?: number
+          confirmed?: number
+          issued?: number
+          last_lead_at?: string | null
+          leads_30d?: number
+          leads_90d?: number
+          leads_all?: number
+          office?: string | null
+          peak_hours?: number[]
+          revenue?: number
+          sits?: number
+          sold?: number
+          source?: string
+          top_city?: string | null
+          updated_at?: string
+          zip?: string
+        }
+        Relationships: []
+      }
+      zip_scrub_log: {
+        Row: {
+          completed_at: string
+          id: number
+          team_id: string | null
+          zip: string
+        }
+        Insert: {
+          completed_at?: string
+          id?: never
+          team_id?: string | null
+          zip: string
+        }
+        Update: {
+          completed_at?: string
+          id?: never
+          team_id?: string | null
+          zip?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "zip_scrub_log_team_id_fkey"
+            columns: ["team_id"]
+            isOneToOne: false
+            referencedRelation: "teams"
             referencedColumns: ["id"]
           },
         ]
@@ -4996,6 +5419,7 @@ export type Database = {
       }
       my_team_id: { Args: { _user_id: string }; Returns: string }
       normalize_display_name: { Args: { _s: string }; Returns: string }
+      office_timeoff_approver_ids: { Args: never; Returns: string[] }
       prepare_profile_deletion: {
         Args: { _target: string }
         Returns: undefined
@@ -5114,6 +5538,10 @@ export type Database = {
         | "confirmer"
         | "bookkeeper"
         | "hr"
+        | "office"
+        | "production"
+        | "receptionist"
+        | "production_manager"
       canvasser_status:
         | "active"
         | "suspended"
@@ -5268,6 +5696,10 @@ export const Constants = {
         "confirmer",
         "bookkeeper",
         "hr",
+        "office",
+        "production",
+        "receptionist",
+        "production_manager",
       ],
       canvasser_status: [
         "active",

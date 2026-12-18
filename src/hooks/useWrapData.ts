@@ -1,8 +1,8 @@
 // Everything the Daily Wrap cinematic (and the end-of-day moments inside it)
 // needs for ONE canvasser, for Today / Week / Month — assembled from the same
 // trusted sources as the rest of the arcade: useArcadeLadder (ranked totals +
-// funnel sit rate), useBossMeter (monthly $100K truth), useWallet (real loot),
-// and the canvasser's own logs/profile for the streak, Hat Trick and rank.
+// funnel sit rate), useWallet (real loot), and the canvasser's own
+// logs/profile for the streak, Hat Trick and board rank.
 // Read-only; no writes. Figures that have no exact source (an isolated "today
 // take-home") are clearly projections in the UI, never presented as paid.
 
@@ -12,13 +12,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { getDispatchProduction } from "@/lib/dispatch.functions";
 import { addDaysISO, laMidnightUtcISO, laTodayISO } from "@/lib/dates";
 import { useAuth } from "@/hooks/useAuth";
-import {
-  useArcadeLadder,
-  useBossMeter,
-  useWallet,
-  rangeFor,
-  type RangeKey,
-} from "@/hooks/useCanvasserArcade";
+import { useArcadeLadder, useWallet, rangeFor, type RangeKey } from "@/hooks/useCanvasserArcade";
 import { useSixtyDayLogs, useTodayLogs, sumLogCounters } from "@/hooks/useDailyLogs";
 import { useCanvasserProfile } from "@/hooks/useCanvasserProfile";
 import { useRepCartoons, cartoonFor, type RepCartoon } from "@/hooks/useRepCartoons";
@@ -30,7 +24,6 @@ import {
   BADGES,
   type BadgeDef,
   type BadgeId,
-  type BossState,
   type LevelState,
   type LootLine,
   type SitRate,
@@ -73,10 +66,9 @@ export type WrapData = {
   sitRate: SitRate;
   sales: number;
   vol: number;
-  /** Today's credited volume — the hit the boss takes on the "damage" card. */
+  /** Today's credited volume — the "damage dealt" card. */
   todayVol: number;
   pts: number;
-  boss: BossState;
   loot: LootLine[];
   earned: number;
   streak: number;
@@ -99,7 +91,6 @@ export function useWrapData(scope: WrapScope): WrapData {
   const range: RangeKey = scope;
   const ladder = useArcadeLadder(range);
   const week = useArcadeLadder("week"); // for weekSales + Van MVP (week-scoped badges)
-  const boss = useBossMeter(uid);
   const wallet = useWallet(uid, scope === "month" ? "month" : "week");
   const sixtyQ = useSixtyDayLogs(uid);
   const todayQ = useTodayLogs(uid);
@@ -186,20 +177,13 @@ export function useWrapData(scope: WrapScope): WrapData {
       bestDaySits: bestDaySits(daySits, start, end),
       sitRate: sitRate.rate ?? 0,
       sitRateLeads: sitRate.leads,
-      bossesDefeated: boss.boss.bossesDefeated,
       sitStreakDays: streak,
       vanMvp,
     };
     const unlocked = evaluateBadges(badgeStats);
 
     // XP flavor for THIS scope (cosmetic; never pay) — the "+N XP gained" beat.
-    // A $100K boss is huge.
-    const xpEarned = xpFor({
-      appts: leads,
-      sits,
-      solds: sales,
-      bossesDefeated: scope === "month" ? boss.boss.bossesDefeated : 0,
-    });
+    const xpEarned = xpFor({ appts: leads, sits, solds: sales });
 
     // The LEVEL is lifetime (all-time logged funnel), so it never resets at a
     // month boundary. Falls back to this scope's XP until the lifetime RPC
@@ -232,7 +216,6 @@ export function useWrapData(scope: WrapScope): WrapData {
       vol,
       todayVol: todayProdQ.data?.volume?.[uid] ?? 0,
       pts,
-      boss: boss.boss,
       loot: wallet.lines,
       earned: scope === "month" ? wallet.monthTotal : wallet.weekTotal,
       streak,
@@ -240,8 +223,7 @@ export function useWrapData(scope: WrapScope): WrapData {
       xpEarned,
       badges: BADGES.map((def) => ({ def, unlocked: unlocked.has(def.id) })),
       vanMvp,
-      loading:
-        ladder.loading || boss.loading || wallet.loading || sixtyQ.isLoading || todayQ.isLoading,
+      loading: ladder.loading || wallet.loading || sixtyQ.isLoading || todayQ.isLoading,
     };
   }, [
     scope,
@@ -253,8 +235,6 @@ export function useWrapData(scope: WrapScope): WrapData {
     ladder.loading,
     week.self,
     week.rows,
-    boss.boss,
-    boss.loading,
     wallet.lines,
     wallet.weekTotal,
     wallet.monthTotal,
@@ -283,4 +263,4 @@ export function captureMorningRank(uid: string, rank: number) {
   }
 }
 
-export type { BossState, LevelState, LootLine, SitRate, BadgeDef, BadgeId };
+export type { LevelState, LootLine, SitRate, BadgeDef, BadgeId };

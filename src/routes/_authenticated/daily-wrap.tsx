@@ -95,10 +95,12 @@ const AWARD_TIERS: Array<{
   {
     key: "bosses",
     // The clubs ARE the pay tiers (audit P2-5) — naming the raise turns the
-    // award into money instead of trivia.
-    title: "7+ Point Bosses · the $35/hr tier",
+    // award into money instead of trivia. Role-cards plan (2026-12-07):
+    // $35/hr starts at 8 points, $28/hr at 4 — the old 3/7 "Boss" tiers died
+    // with the rank ladder.
+    title: "8+ Point Club · the $35/hr tier",
     titleClass: "text-[var(--neon-blue,#00f0ff)]",
-    empty: "No bosses yet this week.",
+    empty: "No one at the top tier yet this week.",
     emoji: "👑",
     chipClass: "inline-flex items-center gap-2 px-4 py-2 rounded-full font-display text-sm",
     chipStyle: {
@@ -111,7 +113,7 @@ const AWARD_TIERS: Array<{
   },
   {
     key: "club",
-    title: "3+ Point Club · the $30/hr tier",
+    title: "4+ Point Club · the $28/hr tier",
     titleClass: "text-muted-foreground",
     empty: "No one in the club yet.",
     emoji: "⭐",
@@ -223,11 +225,12 @@ function DailyWrap() {
     const winners = rows
       .filter((r) => r.todayLeads >= 1)
       .sort((a, b) => b.todayLeads - a.todayLeads);
+    // Role-cards tiers (2026-12-07): $28/hr at 4–7 points, $35/hr at 8+.
     const club3 = rows
-      .filter((r) => r.weekPoints >= 3 && r.weekPoints < 7)
+      .filter((r) => r.weekPoints >= 4 && r.weekPoints < 8)
       .sort((a, b) => b.weekPoints - a.weekPoints);
     const bosses7 = rows
-      .filter((r) => r.weekPoints >= 7)
+      .filter((r) => r.weekPoints >= 8)
       .sort((a, b) => b.weekPoints - a.weekPoints);
     return { suspension, doughnuts, winners, club3, bosses7 };
   }, [rows, clockReady, clockedOn, yday, yday2]);
@@ -290,7 +293,7 @@ function DailyWrap() {
               <ArcadeFxToggle />
             </div>
             <p className="mt-0.5 text-xs text-muted-foreground">
-              Your day as a highlight reel — sits, sales, boss damage, rank and a share card.
+              Your day as a highlight reel — sits, sales, your pay tier and a share card.
               Sound&apos;s off until you tap 🔊.
             </p>
           </div>
@@ -361,9 +364,9 @@ function DailyWrap() {
       {/* Winners BEFORE the zero lists — celebration first, then the heat. */}
       <WinnersPanel winners={winners} selfId={selfId} />
 
-      {/* Weekly Point Bosses */}
+      {/* The weekly pay-tier clubs — who's earned the raise this week. */}
       <ArcadePanel
-        title="Weekly Point Bosses"
+        title="Weekly Pay Tiers"
         action={
           <span className="text-[10px] font-display uppercase tracking-widest text-muted-foreground">
             <Trophy className="inline w-3 h-3 mr-1" />

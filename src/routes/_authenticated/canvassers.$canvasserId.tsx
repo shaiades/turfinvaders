@@ -29,6 +29,7 @@ import {
 import { useState } from "react";
 import { CoachingFlagChip, CoachingPanel } from "@/components/CoachingCard";
 import { CoachMessageComposer } from "@/components/CoachMessageComposer";
+import { ScorecardPanel } from "@/components/ScorecardPanel";
 import { Lock, EyeOff, Video } from "lucide-react";
 import { SpinningFighter } from "@/components/SpinningFighter";
 import { useRepCartoons, cartoonFor } from "@/hooks/useRepCartoons";
@@ -198,9 +199,7 @@ function CanvasserProfile() {
       const [{ data, error }, metricRows] = await Promise.all([
         supabase
           .from("daily_logs")
-          .select(
-            "log_date, doors_knocked, people_talked_to, leads_called_in, demos_sits, sales",
-          )
+          .select("log_date, doors_knocked, people_talked_to, leads_called_in, demos_sits, sales")
           .eq("canvasser_id", canvasserId)
           .gte("log_date", range.startISO)
           .lte("log_date", range.endISO),
@@ -331,6 +330,19 @@ function CanvasserProfile() {
           )}
         </div>
       </div>
+
+      {/* Weekly 1-on-1 scorecard (owner asks 2026-12-14/15) — the mentor's
+          surface, FIRST on the page so a mentor landing here for the weekly
+          sit-down doesn't hunt below the stats: read the CD rep's half, fill
+          the mentor half with them in the meeting. RLS scopes it server-side:
+          the rep their own card, a mentor their own van, managers everyone. */}
+      {isRealUser && (
+        <ScorecardPanel
+          canvasserId={canvasserId}
+          displayName={profileQuery.data?.display_name ?? null}
+          mode="mentor"
+        />
+      )}
 
       {!canViewFull ? (
         <ArcadeCard className="p-8 text-center">

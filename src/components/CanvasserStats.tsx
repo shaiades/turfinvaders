@@ -20,7 +20,7 @@ import { Filter, Gauge } from "lucide-react";
  * The Mission page's Stats tab — the pure ANALYTICS scoreboard (consolidation
  * 2026-10-05): the week's Conversion Funnel, what happened At the Door, and
  * Leads Per Day. Everything "game" or money moved to its one home — pay to the
- * Paycheck card, the $100K boss to Leaders, XP/level/badges to the Fighter card
+ * Paycheck card, XP/level/badges to the Fighter card
  * — so this tab is just the numbers a grinder studies to improve, nothing
  * duplicated. Goal EDITING lives on the Plan tab; the funnel panel links there.
  */

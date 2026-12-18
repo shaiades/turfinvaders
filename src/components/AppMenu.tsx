@@ -22,6 +22,7 @@ import {
   Users,
   CircleHelp,
   Compass,
+  IdCard,
   Telescope,
 } from "lucide-react";
 
@@ -155,7 +156,11 @@ export function AppMenu({
               </Link>
             )}
             {isOwner && (
-              <Link to="/purpose-leadership" onClick={() => onOpenChange(false)} className={itemCls}>
+              <Link
+                to="/purpose-leadership"
+                onClick={() => onOpenChange(false)}
+                className={itemCls}
+              >
                 <Telescope className="w-4 h-4 shrink-0" />
                 <span className="flex-1">
                   Purpose Leadership
@@ -221,6 +226,17 @@ export function AppMenu({
                 <span className="flex-1">Learn</span>
               </Link>
             )}
+            {/* Everyone with a menu (admins + captains) can open the career
+                ladder; field roles reach it from the Learn page instead. */}
+            <Link to="/role-cards" onClick={() => onOpenChange(false)} className={itemCls}>
+              <IdCard className="w-4 h-4 shrink-0" />
+              <span className="flex-1">
+                Role Cards
+                <span className="block normal-case font-sans tracking-normal text-[11px] text-muted-foreground mt-0.5">
+                  Every seat, its numbers, its pay and its path
+                </span>
+              </span>
+            </Link>
             {isAdminTier && (
               <Link to="/daily-wrap" onClick={() => onOpenChange(false)} className={itemCls}>
                 <Sparkles className="w-4 h-4 shrink-0" />

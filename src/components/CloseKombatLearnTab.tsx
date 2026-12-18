@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { Link } from "@tanstack/react-router";
 import { ArcadePanel, ArcadeCard } from "@/components/arcade";
-import { ChevronDown, ChevronUp, BookOpen } from "lucide-react";
+import { ChevronDown, ChevronRight, ChevronUp, BookOpen, IdCard } from "lucide-react";
 import { PLAYBOOK_CATEGORY_LABEL, REP_PLAYBOOK, type PlaybookCategory } from "@/data/rep-playbook";
 import { REP_SCRIPTS, ROLE_PLAY, STORY_METHOD } from "@/data/rep-scripts";
 import { CloseKombatScriptCard } from "@/components/CloseKombatScriptCard";
@@ -167,6 +168,24 @@ export function CloseKombatLearnTab({ userId }: { userId: string | null }) {
       }
     >
       <div className="space-y-8">
+        {/* Role Cards — the closer's door into the career ladder (their
+            whole app is Close Kombat, so the link lives here). */}
+        <Link
+          to="/role-cards"
+          search={{ card: "sales-rep" }}
+          className="flex items-center gap-3 rounded-lg border border-kombat-gold/40 bg-kombat-gold/5 px-4 py-3 min-h-11 hover:border-kombat-gold/70 hover:shadow-neon-gold transition-all"
+        >
+          <IdCard className="w-5 h-5 shrink-0 text-kombat-gold" />
+          <span className="flex-1 min-w-0">
+            <span className="block text-xs font-display uppercase tracking-widest text-kombat-gold">
+              Role Cards
+            </span>
+            <span className="block text-[11px] text-muted-foreground mt-0.5">
+              Your card, your pay, your path — rep to mentor to manager
+            </span>
+          </span>
+          <ChevronRight className="w-4 h-4 shrink-0 text-muted-foreground" />
+        </Link>
         <section className="space-y-3">
           <div>
             <h3 className="font-display text-sm uppercase tracking-widest text-kombat-gold">

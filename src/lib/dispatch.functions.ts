@@ -138,6 +138,11 @@ export async function computeDispatchProduction(data: DispatchWindow) {
     ]);
 
     const points: Record<string, number> = {};
+    // Per-day base points per canvasser — a key EXISTS for every day the
+    // person worked (any daily_logs activity), even at 0 pts, so the Week
+    // board can tell "worked, scored nothing" from "didn't work" (owner ask
+    // 2026-12-07: don't yell at the guy who only worked two days).
+    const dayPoints: Record<string, Record<string, number>> = {};
     const results: Record<string, DispatchResults> = {};
     // Days with door work in the window (distinct log_date with doors > 0)
     // — the denominator for the coaching flag's doors/day (Phase 2 §4).
@@ -186,6 +191,27 @@ export async function computeDispatchProduction(data: DispatchWindow) {
         (activeDaySets[l.canvasser_id] ??= new Set()).add(l.log_date);
       }
       const pts = weeklyPoints(l.demos_sits ?? 0, l.sales ?? 0);
+      // "Worked that day" = the log row carries ANY field activity — door
+      // work, leads, or lead results — mirroring hasProduction on the board.
+      const dayActivity =
+        pts +
+        (l.doors_knocked ?? 0) +
+        (l.people_talked_to ?? 0) +
+        (l.not_home ?? 0) +
+        (l.not_interested ?? 0) +
+        (l.renters ?? 0) +
+        (l.leads_called_in ?? 0) +
+        (l.demos_sits ?? 0) +
+        (l.no_demo ?? 0) +
+        (l.future_leads ?? 0) +
+        (l.ctc ?? 0) +
+        (l.non_core ?? 0) +
+        (l.one_legs ?? 0) +
+        (l.unmarked ?? 0);
+      if (l.log_date && dayActivity > 0) {
+        const dp = (dayPoints[l.canvasser_id] ??= {});
+        dp[l.log_date] = (dp[l.log_date] ?? 0) + pts;
+      }
       if (pts > 0) {
         points[l.canvasser_id] = (points[l.canvasser_id] ?? 0) + pts;
         const po = (officePoints[office] ??= {});
@@ -469,6 +495,7 @@ export async function computeDispatchProduction(data: DispatchWindow) {
 
     return {
       points,
+      dayPoints,
       volume,
       results,
       cancels,

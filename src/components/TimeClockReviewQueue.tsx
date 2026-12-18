@@ -17,7 +17,7 @@ const FLAG_LABEL: Record<string, string> = {
   unrecorded_lunch: "lunch times needed",
   missed_second_meal: "missed 2nd meal (>10h) · premium",
   missed_rest_break: "missed rest break · premium",
-  captain_edit: "captain edit",
+  captain_edit: "mentor edit",
 };
 
 type QueueRow = {
@@ -69,7 +69,8 @@ export function TimeClockReviewQueue({
           .eq("team_id", teamId);
         if (mErr) throw mErr;
         memberIds = (members ?? []).map((m) => m.id);
-        if (memberIds.length === 0) return { rows: [] as QueueRow[], names: new Map<string, string>() };
+        if (memberIds.length === 0)
+          return { rows: [] as QueueRow[], names: new Map<string, string>() };
       }
       let q = supabase
         .from("time_entries")

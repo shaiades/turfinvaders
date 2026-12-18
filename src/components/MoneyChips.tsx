@@ -1,8 +1,8 @@
 // The two Active Run money chips (Phase 4 §2–3):
 //   NextDollarChip (top-right) — the ONE nearest real-money threshold with a
-//     progress ring ("2 pts → $30/hr", "1 sit → +$50", "$8K → $1,500"),
-//     gold + shake when one away. Pay-TRUE inputs: Mon–Sun daily_logs points
-//     (the HUD's axis) + calc_monthly_paycheck volume — never ladder points.
+//     progress ring ("2 pts → $28/hr", "1 sale → 2% cash"), gold + shake when
+//     one away. Pay-TRUE inputs: Mon–Sun daily_logs points (the HUD's axis) —
+//     never ladder points. Role-cards plan: hourly tiers + commission only.
 //   RankChip (top-left) — "#4 TODAY ▲1", movement since the rep last looked,
 //     one tap into the standings sheet. Rides useArcadeLadder("day")'s cache
 //     (shared with the leaderboard — no extra polling channel).
@@ -10,8 +10,6 @@
 import { useEffect, useMemo } from "react";
 import { addDaysISO, laTodayISO, laWeekStartISO } from "@/lib/dates";
 import { useSixtyDayLogs, sumLogCounters } from "@/hooks/useDailyLogs";
-import { useCanvasserProfile } from "@/hooks/useCanvasserProfile";
-import { useMyEarnings } from "@/hooks/useMyEarnings";
 import { useArcadeLadder } from "@/hooks/useCanvasserArcade";
 import { captureMorningRank } from "@/hooks/useWrapData";
 import { nextMoneyTarget } from "@/lib/money-thresholds";
@@ -41,8 +39,6 @@ function Ring({ progress, gold }: { progress: number; gold: boolean }) {
 export function NextDollarChip({ userId }: { userId: string | undefined }) {
   const reduced = usePrefersReducedMotion();
   const logs = useSixtyDayLogs(userId ?? "");
-  const profile = useCanvasserProfile(userId);
-  const earnings = useMyEarnings(userId ?? "");
 
   const target = useMemo(() => {
     if (!userId || !logs.data) return null;
@@ -52,19 +48,8 @@ export function NextDollarChip({ userId }: { userId: string | undefined }) {
     const wk = sumLogCounters(
       (logs.data ?? []).filter((r) => r.log_date >= wkStart && r.log_date <= wkEnd),
     );
-    // Reverted pay lock ⇒ the rank's rate lock is off (HUD precedent).
-    const rank =
-      profile.data?.pay_lock_status === "reverted" ? null : (profile.data?.current_rank ?? null);
-    return nextMoneyTarget({
-      weekPts: wk.demos_sits + wk.sales,
-      weekSits: wk.demos_sits,
-      monthVolume:
-        earnings.monthPaycheck?.sale_price_total != null
-          ? Number(earnings.monthPaycheck.sale_price_total)
-          : null,
-      rank,
-    });
-  }, [userId, logs.data, profile.data, earnings.monthPaycheck]);
+    return nextMoneyTarget({ weekPts: wk.demos_sits + wk.sales });
+  }, [userId, logs.data]);
 
   if (!target) return null;
   return (
