@@ -31,8 +31,8 @@ import { useSetUserRole } from "@/hooks/useSetUserRole";
 import { useAuth } from "@/hooks/useAuth";
 import { listSignupRequests } from "@/lib/users.functions";
 import {
-  ADMIN_ROLES,
   APP_ROLES,
+  PEOPLE_ADMIN_ROLES,
   assignableRolesFor,
   canManageTarget,
   primaryRole,
@@ -49,9 +49,10 @@ import { normalizeName } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/users")({
   head: () => ({ meta: [{ title: "Manage Players — Turf Invaders" }] }),
-  // Owners + Managers (captains manage their rosters from the Fleet
-  // Dispatch board instead — owner decision 2026-08-12, unchanged).
-  beforeLoad: requireRoleBeforeLoad(ADMIN_ROLES),
+  // Owners + Managers + HR (owner decision 2026-12-18: full HR console;
+  // captains manage their rosters from the Fleet Dispatch board instead —
+  // owner decision 2026-08-12, unchanged).
+  beforeLoad: requireRoleBeforeLoad(PEOPLE_ADMIN_ROLES),
   component: UsersPage,
   errorComponent: ({ error }) => (
     <div className="text-sm text-destructive">Failed to load players: {error.message}</div>
@@ -271,7 +272,7 @@ function UsersPage() {
       </div>
       <p className="text-sm text-muted-foreground -mt-2">
         Tap a player for everything about them — role, van, invite &amp; login, rename, combine,
-        remove. Roles: Owners grant anything; Managers grant up to Mentor.
+        remove. Roles: Owners grant anything; Managers and HR grant up to Mentor.
       </p>
 
       {/* ---- Needs attention: new signups waiting on a role or a van ---- */}

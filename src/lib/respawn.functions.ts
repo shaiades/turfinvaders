@@ -59,12 +59,14 @@ type AdminClient = {
 async function userIsAdmin(supabase: AdminClient, userId: string): Promise<boolean> {
   const { data } = await supabase.from("user_roles").select("role").eq("user_id", userId);
   const roles = ((data as Array<{ role: string }> | null) ?? []).map((r) => r.role);
-  return roles.includes("owner") || roles.includes("office_staff");
+  // HR joins the approver tier (owner decision 2026-12-18: HR has final say
+  // on time off) — the respawn_requests RLS gains the same arm.
+  return roles.includes("owner") || roles.includes("office_staff") || roles.includes("hr");
 }
 
 async function assertAdmin(supabase: AdminClient, userId: string): Promise<void> {
   if (!(await userIsAdmin(supabase, userId))) {
-    throw new Error("Only Tyler, Shai or Jorge can review time-off requests.");
+    throw new Error("Only an Owner, Manager, or HR can review time-off requests.");
   }
 }
 

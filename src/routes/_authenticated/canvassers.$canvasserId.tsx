@@ -37,9 +37,11 @@ import { fetchConfirmedByCanvasserDay } from "@/hooks/useSelfMetrics";
 
 export const Route = createFileRoute("/_authenticated/canvassers/$canvasserId")({
   head: () => ({ meta: [{ title: "Player profile — Turf Invaders" }] }),
-  // Leadership-only: canvassers/sales reps bounce in beforeLoad (real DB
-  // roles) before any queries fire. Also gates the /field child route.
-  beforeLoad: requireRoleBeforeLoad(MANAGER_ROLES),
+  // Leadership + HR (owner decision 2026-12-18: full HR console — this page
+  // is where the scorecard and coaching record live): canvassers/sales reps
+  // bounce in beforeLoad (real DB roles) before any queries fire. Also gates
+  // the /field child route.
+  beforeLoad: requireRoleBeforeLoad([...MANAGER_ROLES, "hr"]),
   component: CanvasserProfile,
 });
 
@@ -136,13 +138,14 @@ function CanvasserProfile() {
   const [msgOpen, setMsgOpen] = useState(false);
 
   // VISIBILITY of the profile itself
-  const canViewFull = isManagerRole(role) || isSelf || sameTeam || visibility;
+  const canViewFull = isManagerRole(role) || role === "hr" || isSelf || sameTeam || visibility;
 
   // Who may read this player's daily_logs — mirrors the "daily_logs read
-  // scoped" RLS policy since 20260803010000: self, Admins, and ANY captain
-  // (role-based global reads; /teams/$teamId already shows every captain any
-  // van's logs). Peers get zero rows back, so don't render fake zeros for them.
-  const canReadLogs = isSelf || isAdminRole(role) || role === "captain";
+  // scoped" RLS policy since 20260803010000 (+hr, 20261026120000): self,
+  // Admins, HR, and ANY captain (role-based global reads; /teams/$teamId
+  // already shows every captain any van's logs). Peers get zero rows back,
+  // so don't render fake zeros for them.
+  const canReadLogs = isSelf || isAdminRole(role) || role === "captain" || role === "hr";
   const canViewRevenue = canReadLogs;
 
   // RepCard 2026 season for this rep — imported, read-only history. Leadership

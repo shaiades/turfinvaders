@@ -156,6 +156,19 @@ export function isAdminRole(role: AppRole | string | null | undefined): boolean 
   return (ADMIN_ROLES as readonly string[]).includes(role);
 }
 
+/** People-admin tier (owner decision 2026-12-18: "full HR console"): who runs
+ *  the roster — /users, rep profiles, add/invite/role-change/offboard. HR
+ *  joins the Admin pair here (and ONLY here + the time tiers above): still no
+ *  fleet ops, no settings, no arcade admin. Mirrors the SQL arms of
+ *  set_user_role v5, archive_agent v2, offboard_person and the invite server
+ *  fns — change them together. */
+export const PEOPLE_ADMIN_ROLES: readonly AppRole[] = ["owner", "office_staff", "hr"] as const;
+
+export function isPeopleAdminRole(role: AppRole | string | null | undefined): boolean {
+  if (!role) return false;
+  return (PEOPLE_ADMIN_ROLES as readonly string[]).includes(role);
+}
+
 /** Close Kombat (sales-rep stats): owner, office_staff, and the reps
  *  themselves — captains deliberately excluded (owner decision 2026-07-29).
  *  Gates the /close-kombat route; block_cards RLS mirrors this list. */
@@ -228,7 +241,7 @@ export const MANAGER_GRANTABLE_ROLES: readonly AppRole[] = [
  *  must never render a role dropdown. Mirrors the set_user_role RPC. */
 export function assignableRolesFor(actor: AppRole | string | null | undefined): readonly AppRole[] {
   if (actor === "owner") return APP_ROLES;
-  if (actor === "office_staff") return MANAGER_GRANTABLE_ROLES;
+  if (actor === "office_staff" || actor === "hr") return MANAGER_GRANTABLE_ROLES;
   return [];
 }
 
@@ -237,21 +250,22 @@ export function assignableRolesFor(actor: AppRole | string | null | undefined): 
  *  Captains: canvasser tier only. */
 export function creatableRolesFor(actor: AppRole | string | null | undefined): readonly AppRole[] {
   if (actor === "owner") return APP_ROLES;
-  if (actor === "office_staff") return MANAGER_GRANTABLE_ROLES;
+  if (actor === "office_staff" || actor === "hr") return MANAGER_GRANTABLE_ROLES;
   if (actor === "captain") return LIMITED_CREATABLE_ROLES;
   return [];
 }
 
 /** May `actor` modify/delete an account holding `targetRoles`? Owners:
- *  always. Captains/office_staff: only non-privileged targets (no owner, no
- *  office_staff). Last-owner protection is a separate check. Gates team,
- *  suspension, move, archive, and (for Managers) role controls. */
+ *  always. Captains/office_staff/hr: only non-privileged targets (no owner,
+ *  no office_staff). Last-owner protection is a separate check. Gates team,
+ *  suspension, move, archive, offboard, and (for Managers + HR) role
+ *  controls. */
 export function canManageTarget(
   actor: AppRole | string | null | undefined,
   targetRoles: ReadonlyArray<AppRole | string>,
 ): boolean {
   if (actor === "owner") return true;
-  if (actor === "captain" || actor === "office_staff") {
+  if (actor === "captain" || actor === "office_staff" || actor === "hr") {
     return !targetRoles.some((r) => isAdminRole(r));
   }
   return false;

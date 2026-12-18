@@ -320,8 +320,21 @@ function VisibilityChip({ on }: { on: boolean }) {
  *  enforces all three regardless of what renders). Deep links from
  *  elsewhere (?week=&person=) land the same way they do for Admins. */
 function HrDashboard() {
-  const { week, person } = Route.useSearch();
+  const { tab, week, person } = Route.useSearch();
   const { user } = useAuth();
+  // The 1-on-1s nav item (owner decision 2026-12-18: full HR console) rides
+  // the same ?tab the owner view uses; every other value lands on the time
+  // surface, HR's daily driver.
+  if (tab === "oneonones") {
+    return (
+      <div className="space-y-4 md:space-y-6">
+        <h1 className="font-display text-lg md:text-2xl text-foreground">WEEKLY 1-ON-1S</h1>
+        {/* Whole company, every van — rows open the rep's profile, where the
+            scorecard and coaching record sit (read-only for HR). */}
+        <MentorOneOnOnes teamId={null} />
+      </div>
+    );
+  }
   return (
     <div className="space-y-4 md:space-y-6">
       <h1 className="font-display text-lg md:text-2xl text-foreground">TIME &amp; ATTENDANCE</h1>
