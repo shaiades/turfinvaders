@@ -179,6 +179,8 @@ export const PAGE_TOURS: Record<TourPageId, TutorialStep[]> = {
   kombat: [
     {
       id: "kombat-hero",
+      route: "/close-kombat",
+      search: { tab: "stats" },
       target: "kombat-hero",
       optional: true,
       title: "Your corner of the ring",
@@ -186,6 +188,8 @@ export const PAGE_TOURS: Record<TourPageId, TutorialStep[]> = {
     },
     {
       id: "kombat-range",
+      route: "/close-kombat",
+      search: { tab: "stats" },
       target: "kombat-range",
       padding: 6,
       title: "Pick the fight",
@@ -193,6 +197,8 @@ export const PAGE_TOURS: Record<TourPageId, TutorialStep[]> = {
     },
     {
       id: "kombat-standings",
+      route: "/close-kombat",
+      search: { tab: "stats" },
       target: "kombat-standings",
       cursorAt: { x: 0.5, y: 0.25 },
       title: "The bracket",
@@ -200,6 +206,8 @@ export const PAGE_TOURS: Record<TourPageId, TutorialStep[]> = {
     },
     {
       id: "kombat-legend",
+      route: "/close-kombat",
+      search: { tab: "stats" },
       target: "kombat-legend",
       optional: true,
       title: "Decode the columns",

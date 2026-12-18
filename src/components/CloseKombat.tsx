@@ -73,7 +73,8 @@ import { CloseKombatRespawnTab } from "@/components/CloseKombatRespawnTab";
 import { CloseKombatOohTab } from "@/components/CloseKombatOohTab";
 import { MyLeads } from "@/components/MyLeads";
 import { usePendingOohCount } from "@/hooks/usePendingOohCount";
-import { KombatMonthTab } from "@/components/KombatMonth";
+import { KombatMonthTab, useKombatRules } from "@/components/KombatMonth";
+import { contestFinalizeAfterISO } from "@/lib/kombat-month";
 import { KombatHeroBanner } from "@/components/KombatHeroBanner";
 import { ArcadeFxToggle } from "@/components/ArcadeFxToggle";
 import { makeBeeper } from "@/components/intro-fx";
@@ -273,16 +274,26 @@ function CloseKombatInner({
   // the admin controls above keep keying off realRole (the sync buttons must
   // not vanish from the owner mid-preview).
   const isRep = role === "sales_rep";
-  // Plan/Money/Goals are personal — foreign values (a stray bookmark, a link
-  // from a non-rep session) and rep-only tabs under a non-rep role coerce to
-  // Stats rather than rendering an empty page.
+  // The contest tab retires itself for reps once the month finalizes (the
+  // cancel window after month-end); a new contest month in contest_rules
+  // brings it straight back. Admins keep it for payout history + tools.
+  const kombatRules = useKombatRules();
+  const kombatOver = !!kombatRules.data && laTodayISO() > contestFinalizeAfterISO(kombatRules.data);
+  const showKombatTab = isAdmin || !kombatOver;
+  // The role's home: reps open onto Leads — the daily driver — everyone
+  // else onto Stats (owner ask 2026-12-18). Foreign values (a stray
+  // bookmark, a link from a non-rep session), rep-only tabs under a non-rep
+  // role, and a hidden Kombat tab all coerce home rather than rendering an
+  // empty page.
+  const homeTab: CloseKombatPageTab = isRep ? "leads" : "stats";
   const pageTab: CloseKombatPageTab =
     isCloseKombatPageTab(rawTab) &&
     (isRep || !REP_ONLY_TABS.has(rawTab)) &&
     // Leads/Dispo is for reps (their leads) OR admins (the office cockpit).
-    (rawTab !== "leads" || isRep || isAdmin)
+    (rawTab !== "leads" || isRep || isAdmin) &&
+    (rawTab !== "kombat" || showKombatTab)
       ? rawTab
-      : "stats";
+      : homeTab;
   // View As doesn't swap user.id (useAuth.ts) — only role/displayName are
   // overridden — so a preview must never let Goals write to the admin's own
   // profile row believing it's the previewed rep's.
@@ -1167,15 +1178,17 @@ function CloseKombatInner({
           are visible to anyone who reaches this route. */}
       <Tabs value={pageTab} onValueChange={(v) => setPageTab(v as CloseKombatPageTab)}>
         <div className="-mx-4 px-4 sm:mx-0 sm:px-0 overflow-x-auto scrollbar-hide">
+          {/* Day order (owner ask 2026-12-18, "Apple-simple"): the daily
+              driver first, then the scoreboard, then the rep's personal
+              Plan/Goals/Money, then the contest, then the occasional two. */}
           <TabsList className="flex w-max min-w-full flex-nowrap whitespace-nowrap bg-surface border border-border p-1 h-auto">
-            <KombatTab value="stats">Stats</KombatTab>
             {/* Leads/Dispo (owner, 2026-10-05): one tab — reps get their daily
                 driver (today's appointments + the one-tap Dispo buttons); the
                 office additionally gets the write-back cockpit below. The badge
                 (needs-review count) is admin-only. */}
             {(isRep || isAdmin) && (
               <KombatTab value="leads">
-                Leads/Dispo
+                {isAdmin ? "Leads/Dispo" : "Leads"}
                 {isAdmin && pendingOoh > 0 && (
                   <span className="ml-1.5 inline-flex min-w-5 items-center justify-center rounded-full bg-kombat-red px-1.5 text-[10px] font-display text-white">
                     {pendingOoh}
@@ -1183,23 +1196,22 @@ function CloseKombatInner({
                 )}
               </KombatTab>
             )}
-            {/* Plan rides next so it's on-screen inside the 375px strip —
-                it's the rep's always-available reopen of the weekly popup. */}
+            <KombatTab value="stats">Stats</KombatTab>
             {isRep && (
               <KombatTab value="plan">
                 Plan
                 <PlanTabBadge displayName={displayName} />
               </KombatTab>
             )}
-            {/* Kombat Month (owner, 2026-10-02): the October contest — every
-                Close Kombat role sees it; admins get the tools section. */}
-            <KombatTab value="kombat">Kombat</KombatTab>
-            {isRep && <KombatTab value="money">Money</KombatTab>}
             {isRep && <KombatTab value="goals">Goals</KombatTab>}
+            {isRep && <KombatTab value="money">Money</KombatTab>}
+            {/* Kombat Month (owner, 2026-10-02) — self-retires for reps once
+                the contest finalizes; a new contest month revives it. */}
+            {showKombatTab && <KombatTab value="kombat">Kombat</KombatTab>}
             {/* Respawn (owner, 2026-10-03): shift-off requests. Reps request;
                 Tyler/Shai/Jorge (admin tier) get the approval queue. Visible
                 to both, so it stays ungated. */}
-            <KombatTab value="respawn">Time Off Request</KombatTab>
+            <KombatTab value="respawn">Time Off</KombatTab>
             <KombatTab value="learn">Learn</KombatTab>
           </TabsList>
         </div>
@@ -2034,19 +2046,6 @@ function CloseKombatInner({
             title="What the columns mean"
             accentClass="text-kombat-gold"
           />
-
-          {/* Sale + lead alerts (R-11): reps could never even SUBSCRIBE to
-          push — the alerts card only lived on pages the cage blocks. One
-          device subscription feeds every notify-* function, so this single
-          toggle covers both KA-CHINGs: the block_cards sale trigger the moment
-          a sale lands, and the lead-issued trigger the moment a fresh lead is
-          handed to them. */}
-          {isRep && (
-            <PushAlertsCard
-              title="Sale & lead alerts"
-              description="Get a KA-CHING on this phone the moment a lead is issued to you — and again when one of your sales hits the board."
-            />
-          )}
         </TabsContent>
 
         {isRep && (
@@ -2122,6 +2121,16 @@ function CloseKombatInner({
             View As) sees their leads first, then the cockpit — the Reps/Office
             headers show only then, so a single-section view stays uncluttered. */}
         <TabsContent value="leads" className="mt-4 space-y-4 md:space-y-6">
+          {/* Sale + lead alerts (R-11), on the rep's HOME tab so nobody
+              misses the switch (owner ask 2026-12-18 — it used to sit at the
+              bottom of Stats). One device subscription feeds every notify-*
+              function: lead-issued and sale KA-CHINGs both. */}
+          {isRep && (
+            <PushAlertsCard
+              title="Sale & lead alerts"
+              description="Get a KA-CHING on this phone the moment a lead is issued to you — and again when one of your sales hits the board."
+            />
+          )}
           {isRep && (
             <div className="space-y-3">
               {isAdmin && (
