@@ -4882,6 +4882,41 @@ export type Database = {
           },
         ]
       }
+      van_scrub_state: {
+        Row: {
+          pass: number
+          pass_started_at: string
+          team_id: string
+          updated_at: string
+          zip: string
+          zip_started_at: string
+        }
+        Insert: {
+          pass?: number
+          pass_started_at?: string
+          team_id: string
+          updated_at?: string
+          zip: string
+          zip_started_at?: string
+        }
+        Update: {
+          pass?: number
+          pass_started_at?: string
+          team_id?: string
+          updated_at?: string
+          zip?: string
+          zip_started_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "van_scrub_state_team_id_fkey"
+            columns: ["team_id"]
+            isOneToOne: true
+            referencedRelation: "teams"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       webhook_logs: {
         Row: {
           created_at: string
@@ -5022,6 +5057,35 @@ export type Database = {
           zip?: string
         }
         Relationships: []
+      }
+      zip_scrub_log: {
+        Row: {
+          completed_at: string
+          id: number
+          team_id: string | null
+          zip: string
+        }
+        Insert: {
+          completed_at?: string
+          id?: never
+          team_id?: string | null
+          zip: string
+        }
+        Update: {
+          completed_at?: string
+          id?: never
+          team_id?: string | null
+          zip?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "zip_scrub_log_team_id_fkey"
+            columns: ["team_id"]
+            isOneToOne: false
+            referencedRelation: "teams"
+            referencedColumns: ["id"]
+          },
+        ]
       }
     }
     Views: {
