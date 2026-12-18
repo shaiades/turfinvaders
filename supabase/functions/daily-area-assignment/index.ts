@@ -352,34 +352,72 @@ function hourLabelSms(h: number): string {
   return `${base}${ap}`;
 }
 
-/** One SMS via Twilio. Secrets: TWILIO_ACCOUNT_SID / TWILIO_AUTH_TOKEN /
+/** Fold the body onto the GSM-7 alphabet. Characters like — and · push
+ *  Twilio into UCS-2 encoding, which halves per-segment capacity (67 chars
+ *  instead of 153): Van Logan's 8-stop route became 16 segments and carriers
+ *  dropped it with error 30019 (content exceeded carrier limit). */
+function gsmSanitize(s: string): string {
+  return s
+    .replace(/[\u2014\u2013\u2012\u2212]/g, "-") // em/en dashes
+    .replace(/[\u00b7\u2022]/g, "-") // middle dot, bullet
+    .replace(/[\u2018\u2019\u201a\u201b]/g, "'")
+    .replace(/[\u201c\u201d\u201e]/g, '"')
+    .replace(/\u2026/g, "...")
+    .replace(/\u00a0/g, " ")
+    .replace(/[^\n\r\x20-\x7e]/g, "?");
+}
+
+/** Carriers cap concatenated SMS around 10 segments. Keep each message
+ *  under ~8.5 (1300 GSM-7 chars), splitting at line boundaries; a maps URL
+ *  always stays with the stop line above it. */
+function smsChunks(body: string): string[] {
+  const MAX = 1300;
+  if (body.length <= MAX) return [body];
+  const parts: string[] = [];
+  let cur = "";
+  for (const line of body.split("\n")) {
+    if (cur && !line.startsWith("https://") && cur.length + 1 + line.length > MAX) {
+      parts.push(cur);
+      cur = line;
+    } else {
+      cur = cur ? `${cur}\n${line}` : line;
+    }
+  }
+  if (cur) parts.push(cur);
+  return parts.map((p, i) => `(${i + 1}/${parts.length}) ${p}`);
+}
+
+/** One mentor text via Twilio, as one or more SMS that each fit under the
+ *  carrier segment cap. Secrets: TWILIO_ACCOUNT_SID / TWILIO_AUTH_TOKEN /
  *  TWILIO_FROM (the sending number, E.164). */
 async function sendSms(to: string, body: string): Promise<{ ok: boolean; error?: string }> {
   const sid = Deno.env.get("TWILIO_ACCOUNT_SID");
   const token = Deno.env.get("TWILIO_AUTH_TOKEN");
   const from = Deno.env.get("TWILIO_FROM");
   if (!sid || !token || !from) return { ok: false, error: "TWILIO secrets not set" };
-  try {
-    const res = await fetch(
-      `https://api.twilio.com/2010-04-01/Accounts/${sid}/Messages.json`,
-      {
-        method: "POST",
-        headers: {
-          Authorization: "Basic " + btoa(`${sid}:${token}`),
-          "Content-Type": "application/x-www-form-urlencoded",
+  for (const part of smsChunks(gsmSanitize(body))) {
+    try {
+      const res = await fetch(
+        `https://api.twilio.com/2010-04-01/Accounts/${sid}/Messages.json`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: "Basic " + btoa(`${sid}:${token}`),
+            "Content-Type": "application/x-www-form-urlencoded",
+          },
+          body: new URLSearchParams({ To: to, From: from, Body: part }),
+          signal: AbortSignal.timeout(15_000),
         },
-        body: new URLSearchParams({ To: to, From: from, Body: body }),
-        signal: AbortSignal.timeout(15_000),
-      },
-    );
-    if (!res.ok) {
-      const t = await res.text();
-      return { ok: false, error: `twilio ${res.status}: ${t.slice(0, 200)}` };
+      );
+      if (!res.ok) {
+        const t = await res.text();
+        return { ok: false, error: `twilio ${res.status}: ${t.slice(0, 200)}` };
+      }
+    } catch (e) {
+      return { ok: false, error: e instanceof Error ? e.message : String(e) };
     }
-    return { ok: true };
-  } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : String(e) };
   }
+  return { ok: true };
 }
 
 type BBox = { s: number; n: number; w: number; e: number };
@@ -700,6 +738,28 @@ async function runAssign(opts: {
     byOffice.set(String(s.perf.office), list);
   }
   for (const list of byOffice.values()) list.sort((a, b) => b.score - a.score);
+  const scoredByZip = new Map<string, ZipScore>();
+  for (const s of scored) scoredByZip.set(s.zip, s);
+  // A scrub zip can outlive its zip_performance row; the van still finishes it.
+  const syntheticZs = (zip: string): ZipScore => ({
+    zip,
+    score: 0,
+    reasons: { note: "no zip_performance row" },
+    perf: {
+      zip,
+      office: null,
+      top_city: null,
+      leads_30d: 0,
+      leads_90d: 0,
+      last_lead_at: null,
+      appts: 0,
+      issued: 0,
+      sits: 0,
+      sold: 0,
+      revenue: 0,
+      peak_hours: [],
+    },
+  });
 
   // ZIPs already dealt today (an earlier manual run, or another van this run).
   const takenZips = new Set<string>();
@@ -716,6 +776,92 @@ async function runAssign(opts: {
         .select("zip")
         .in("run_id", runIds);
       for (const i of items ?? []) if (i.zip) takenZips.add(String(i.zip));
+    }
+  }
+
+  // ── Scrub mode: one zip per van, every area dealt twice, then the next ────
+  // Owner mandate 2026-12-17: "hit every door inside a zip code twice before
+  // moving to the next zip code... we move like a team... don't bounce."
+  const ZIP_RESCRUB_DAYS = 60;
+  type ScrubState = { zip: string; pass: 1 | 2; zipStartedAt: string; passStartedAt: string };
+  const scrubState = new Map<string, ScrubState>(); // team_id → position
+  {
+    const { data } = await admin
+      .from("van_scrub_state")
+      .select("team_id, zip, pass, zip_started_at, pass_started_at");
+    for (const r of data ?? []) {
+      scrubState.set(String(r.team_id), {
+        zip: String(r.zip),
+        pass: Number(r.pass) === 2 ? 2 : 1,
+        zipStartedAt: String(r.zip_started_at),
+        passStartedAt: String(r.pass_started_at),
+      });
+    }
+  }
+  const recentlyScrubbed = new Set<string>();
+  {
+    const since = new Date(now.getTime() - ZIP_RESCRUB_DAYS * 86400000).toISOString();
+    const { data } = await admin.from("zip_scrub_log").select("zip").gte("completed_at", since);
+    for (const r of data ?? []) recentlyScrubbed.add(String(r.zip));
+  }
+  const activeScrubZips = new Map<string, string>(); // team_id → zip in progress
+  for (const [tid, s] of scrubState) activeScrubZips.set(tid, s.zip);
+
+  // How many times each area in a scrub zip has been dealt since the van
+  // started that zip (team-agnostic: the door doesn't care which van knocked).
+  const dealCounts = new Map<string, Map<string, number>>(); // zip → turf_id → deals
+  const engineDealtTurfIds = new Set<string>();
+  if (scrubState.size > 0) {
+    const zipStart = new Map<string, string>(); // zip → earliest start date (ISO day)
+    for (const s of scrubState.values()) {
+      const d = s.zipStartedAt.slice(0, 10);
+      const cur = zipStart.get(s.zip);
+      if (!cur || d < cur) zipStart.set(s.zip, d);
+    }
+    const minDate = [...zipStart.values()].sort()[0];
+    const { data: runs } = await admin
+      .from("assignment_runs")
+      .select("id, run_date")
+      .gte("run_date", minDate);
+    const runDate = new Map((runs ?? []).map((r) => [String(r.id), String(r.run_date)]));
+    const runIds = [...runDate.keys()];
+    for (let i = 0; i < runIds.length; i += 100) {
+      const { data: items } = await admin
+        .from("assignment_run_items")
+        .select("run_id, zip, turf_id")
+        .in("run_id", runIds.slice(i, i + 100))
+        .in("zip", [...zipStart.keys()]);
+      for (const it of items ?? []) {
+        if (!it.turf_id || !it.zip) continue;
+        const start = zipStart.get(String(it.zip));
+        const rd = runDate.get(String(it.run_id)) ?? "";
+        if (!start || rd < start) continue;
+        const m = dealCounts.get(String(it.zip)) ?? new Map<string, number>();
+        m.set(String(it.turf_id), (m.get(String(it.turf_id)) ?? 0) + 1);
+        dealCounts.set(String(it.zip), m);
+        engineDealtTurfIds.add(String(it.turf_id));
+      }
+    }
+  }
+
+  // Release the engine's own earlier deals in the scrub zips: a daily deal is
+  // done by sundown, and pass 2 needs the ground back. Only turfs the engine
+  // itself dealt qualify — they appear in assignment_run_items AND carry
+  // assigned_by NULL (the stamp trigger marks every manager assignment with
+  // the manager's uid, while the service role has no auth.uid()). Dry runs
+  // skip the release, so their preview can undercount the pool slightly.
+  if (!opts.dryRun && engineDealtTurfIds.size > 0) {
+    const ids = [...engineDealtTurfIds];
+    const todayStart = `${today}T00:00:00-08:00`;
+    for (let i = 0; i < ids.length; i += 200) {
+      const { error } = await admin
+        .from("turfs")
+        .update({ assigned_user_id: null })
+        .in("id", ids.slice(i, i + 200))
+        .is("assigned_by", null)
+        .not("assigned_user_id", "is", null)
+        .lt("assigned_at", todayStart);
+      if (error) throw error;
     }
   }
 
@@ -753,7 +899,8 @@ async function runAssign(opts: {
     if (!vans.some((v) => v.office === office)) continue;
     scanZips.push(...list.slice(0, ZIP_SCAN_LIMIT + vans.length * 2).map((s) => s.zip));
   }
-  const boundaries = await fetchZctaBoundaries(scanZips);
+  for (const s of scrubState.values()) scanZips.push(s.zip);
+  const boundaries = await fetchZctaBoundaries([...new Set(scanZips)]);
 
   // ── Deal ground to vans ────────────────────────────────────────────────────
   // Rotate which van picks first by day-of-year so the same van doesn't own
@@ -794,142 +941,156 @@ async function runAssign(opts: {
   // later vans' ZIPs are score-scaled by distance from it.
   const sectorAnchor = new Map<string, LatLng>();
 
-  for (const van of rotated) {
-    const anchor = sectorAnchor.get(van.office) ?? null;
-    const ranked = (byOffice.get(van.office) ?? [])
-      .filter((s) => !takenZips.has(s.zip))
-      .map((s) => {
-        const boundary = boundaries.get(s.zip);
-        if (!anchor || !boundary) return { zs: s, eff: s.score, distKm: null as number | null };
-        const distKm = haversineM(anchor, boundaryCenter(boundary)) / 1000;
-        return { zs: s, eff: s.score * sectorFactor(distKm), distKm };
-      })
-      .sort((a, b) => b.eff - a.eff);
+  // One deal: carve one zip's ground for one van — candidates, route chain,
+  // per-rep chunks, plan rows, mentor text. Returns null when the zip holds
+  // no usable inventory. In scrub mode the rest filter is bypassed (a scrub
+  // hits EVERY door) and areas not yet dealt `pass` times go first.
+  type DealResult = { chainLen: number; pool1Left: number; total: number; preComplete: boolean };
+  const dealZipToVan = async (
+    van: Van,
+    zs: ZipScore,
+    boundary: ZctaBoundary,
+    distKm: number | null,
+    scrub: { pass: 1 | 2; cnt: Map<string, number> } | null,
+  ): Promise<DealResult | null> => {
     // Rough inventory goal while scanning ZIPs: ~2 turfs per member covers
     // most door targets; the chain below sizes the real cut by doors.
     const needed = van.members.length * 2;
-    let dealt = false;
 
-    for (const { zs, distKm } of ranked.slice(0, ZIP_SCAN_LIMIT)) {
-      const boundary = boundaries.get(zs.zip);
-      if (!boundary) continue;
+    // Eligible existing turfs: centroid in ZIP (rested, outside scrub mode).
+    const candidates: Candidate[] = [];
+    for (const t of openTurfs) {
+      if (t.zip && t.zip !== zs.zip) continue;
+      if (!t.zip && !insideBoundary(t.center.lat, t.center.lng, boundary)) continue;
+      if (!t.zip) t.zip = zs.zip; // cache for the write below
+      const box = pointsBBox(t.polygon_coordinates);
+      const restPins = countPinsInside(t.polygon_coordinates, box, pins);
+      if (!scrub && restPins >= REST_PIN_MAX) continue;
+      candidates.push({ ...t, restPins });
+    }
 
-      // Eligible existing turfs: centroid in ZIP, rested.
-      const candidates: Candidate[] = [];
-      for (const t of openTurfs) {
-        if (t.zip && t.zip !== zs.zip) continue;
-        if (!t.zip && !insideBoundary(t.center.lat, t.center.lng, boundary)) continue;
-        if (!t.zip) t.zip = zs.zip; // cache for the write below
-        const box = pointsBBox(t.polygon_coordinates);
-        const restPins = countPinsInside(t.polygon_coordinates, box, pins);
-        if (restPins >= REST_PIN_MAX) continue;
-        candidates.push({ ...t, restPins });
-      }
-
-      // History rings fill the gap: inside ZIP, rested, not duplicating any
-      // live turf (assigned or not).
-      const ringCands: Array<{ ring: HistoryRing; center: LatLng; restPins: number }> = [];
-      if (candidates.length < needed) {
-        const liveCenters = [
-          ...openTurfs.map((t) => t.center),
-          ...allAssignedCenters,
-        ];
-        for (const rc of ringCenters) {
-          if (!insideBoundary(rc.center.lat, rc.center.lng, boundary)) continue;
-          if (liveCenters.some((c) => haversineM(c, rc.center) < RING_DEDUPE_M)) continue;
-          const box = pointsBBox(rc.ring.polygon_coordinates);
-          const restPins = countPinsInside(rc.ring.polygon_coordinates, box, pins);
-          if (restPins >= REST_PIN_MAX) continue;
-          ringCands.push({ ...rc, restPins });
-          if (candidates.length + ringCands.length >= needed * 2) break; // enough slack
-        }
-      }
-
-      const available = candidates.length + ringCands.length;
-      if (available === 0) {
-        shortfallZips.push({ zip: zs.zip, missing: needed });
-        continue; // nothing to walk here — next ZIP
-      }
-
-      // Merge rings in as candidates (sorted after real turfs by rest, then
-      // promoted only if actually dealt).
-      const merged: Candidate[] = [
-        ...candidates,
-        ...ringCands.map((rc) => ({
-          id: `ring:${rc.ring.id}`,
-          name: "",
-          zip: zs.zip,
-          assigned_at: null,
-          polygon_coordinates: rc.ring.polygon_coordinates,
-          doors_est: null,
-          doors_src: null,
-          center: rc.center,
-          restPins: rc.restPins,
-        })),
+    // History rings fill the gap: inside ZIP, not duplicating any live turf
+    // (assigned or not).
+    const ringCands: Array<{ ring: HistoryRing; center: LatLng; restPins: number }> = [];
+    if (candidates.length < needed) {
+      const liveCenters = [
+        ...openTurfs.map((t) => t.center),
+        ...allAssignedCenters,
       ];
-      // Most-rested first; ties → longest-idle first (null assigned_at = never).
-      merged.sort((a, b) => {
-        if (a.restPins !== b.restPins) return a.restPins - b.restPins;
-        const at = a.assigned_at ? Date.parse(a.assigned_at) : 0;
-        const bt = b.assigned_at ? Date.parse(b.assigned_at) : 0;
-        return at - bt;
-      });
+      for (const rc of ringCenters) {
+        if (!insideBoundary(rc.center.lat, rc.center.lng, boundary)) continue;
+        if (liveCenters.some((c) => haversineM(c, rc.center) < RING_DEDUPE_M)) continue;
+        const box = pointsBBox(rc.ring.polygon_coordinates);
+        const restPins = countPinsInside(rc.ring.polygon_coordinates, box, pins);
+        if (!scrub && restPins >= REST_PIN_MAX) continue;
+        ringCands.push({ ...rc, restPins });
+        if (candidates.length + ringCands.length >= needed * 2) break; // enough slack
+      }
+    }
 
-      // ── Size the cut by doors, not turf count (owner ask 2026-12-07) ──────
-      // Per-canvasser door target scales with drive distance from the office;
-      // the route chain starts at the turf nearest the office and grows until
-      // the van's door budget is met. Door counts come from the per-turf
-      // cache, Overpass (within budget), or the area fallback.
-      const office = OFFICES[van.office] ?? OFFICES["San Diego"];
-      const officeKm = haversineM(office.pt, boundaryCenter(boundary)) / 1000;
-      const perTarget = doorTarget(officeKm);
+    const available = candidates.length + ringCands.length;
+    if (available === 0) {
+      shortfallZips.push({ zip: zs.zip, missing: needed });
+      return null; // nothing to walk here
+    }
 
-      type ChainTurf = Candidate & { doors: number; doorsSrc: string; doorsFresh: boolean };
-      const chain: ChainTurf[] = [];
-      const pool = [...merged];
-      const maxTurfs = van.members.length * MAX_TURFS_PER_MEMBER;
-      let doorsTotal = 0;
-      let walk = office.pt;
-      // Floor: at least one turf per member, even when a few oversized turfs
-      // blow past the door budget — otherwise the tail of the route (the
-      // mentor included, who sorts last) gets nothing to knock.
-      while (
-        pool.length > 0 &&
-        chain.length < maxTurfs &&
-        (doorsTotal < perTarget * van.members.length || chain.length < van.members.length)
-      ) {
-        let bestIdx = 0;
-        let bestD = Infinity;
-        for (let i = 0; i < pool.length; i++) {
-          const d = haversineM(walk, pool[i].center);
-          if (d < bestD) {
-            bestD = d;
-            bestIdx = i;
-          }
+    // Merge rings in as candidates (sorted after real turfs by rest, then
+    // promoted only if actually dealt).
+    const merged: Candidate[] = [
+      ...candidates,
+      ...ringCands.map((rc) => ({
+        id: `ring:${rc.ring.id}`,
+        name: "",
+        zip: zs.zip,
+        assigned_at: null,
+        polygon_coordinates: rc.ring.polygon_coordinates,
+        doors_est: null,
+        doors_src: null,
+        center: rc.center,
+        restPins: rc.restPins,
+      })),
+    ];
+    // Most-rested first; ties → longest-idle first (null assigned_at = never).
+    merged.sort((a, b) => {
+      if (a.restPins !== b.restPins) return a.restPins - b.restPins;
+      const at = a.assigned_at ? Date.parse(a.assigned_at) : 0;
+      const bt = b.assigned_at ? Date.parse(b.assigned_at) : 0;
+      return at - bt;
+    });
+
+    // Scrub pools: areas still owed a knock this pass go first; already-done
+    // areas are overflow (least-knocked first) so a thin tail day stays full.
+    let pool1 = [...merged];
+    let pool2: Candidate[] = [];
+    if (scrub) {
+      pool1 = merged.filter((t) => (scrub.cnt.get(t.id) ?? 0) < scrub.pass);
+      pool2 = merged
+        .filter((t) => (scrub.cnt.get(t.id) ?? 0) >= scrub.pass)
+        .sort((a, b) => (scrub.cnt.get(a.id) ?? 0) - (scrub.cnt.get(b.id) ?? 0));
+      if (pool1.length === 0) {
+        return { chainLen: 0, pool1Left: 0, total: merged.length, preComplete: true };
+      }
+    }
+
+    // ── Size the cut by doors, not turf count (owner ask 2026-12-07) ──────
+    // Per-canvasser door target scales with drive distance from the office;
+    // the route chain starts at the turf nearest the office and grows until
+    // the van's door budget is met. Door counts come from the per-turf
+    // cache, Overpass (within budget), or the area fallback.
+    const office = OFFICES[van.office] ?? OFFICES["San Diego"];
+    const officeKm = haversineM(office.pt, boundaryCenter(boundary)) / 1000;
+    const perTarget = doorTarget(officeKm);
+
+    type ChainTurf = Candidate & { doors: number; doorsSrc: string; doorsFresh: boolean };
+    const chain: ChainTurf[] = [];
+    let pool = pool1;
+    const maxTurfs = van.members.length * MAX_TURFS_PER_MEMBER;
+    let doorsTotal = 0;
+    let walk = office.pt;
+    // Floor: at least one turf per member, even when a few oversized turfs
+    // blow past the door budget — otherwise the tail of the route (the
+    // mentor included, who sorts last) gets nothing to knock.
+    while (
+      chain.length < maxTurfs &&
+      (doorsTotal < perTarget * van.members.length || chain.length < van.members.length)
+    ) {
+      if (pool.length === 0) {
+        if (pool === pool1 && pool2.length > 0) pool = pool2;
+        else break;
+      }
+      let bestIdx = 0;
+      let bestD = Infinity;
+      for (let i = 0; i < pool.length; i++) {
+        const d = haversineM(walk, pool[i].center);
+        if (d < bestD) {
+          bestD = d;
+          bestIdx = i;
         }
-        const t = pool.splice(bestIdx, 1)[0];
-        let doors: number | null = t.doors_est;
-        let src = t.doors_src ?? "cache";
-        let fresh = false;
+      }
+      const t = pool.splice(bestIdx, 1)[0];
+      let doors: number | null = t.doors_est;
+      let src = t.doors_src ?? "cache";
+      let fresh = false;
+      if (doors === null) {
+        fresh = true;
+        if (osmBudget > 0) {
+          osmBudget--;
+          doors = await osmDoorCount(t.polygon_coordinates);
+          src = "osm";
+        }
         if (doors === null) {
-          fresh = true;
-          if (osmBudget > 0) {
-            osmBudget--;
-            doors = await osmDoorCount(t.polygon_coordinates);
-            src = "osm";
-          }
-          if (doors === null) {
-            doors = Math.max(10, Math.round(polygonAreaM2(t.polygon_coordinates) / M2_PER_DOOR));
-            src = "area";
-          }
+          doors = Math.max(10, Math.round(polygonAreaM2(t.polygon_coordinates) / M2_PER_DOOR));
+          src = "area";
         }
-        chain.push({ ...t, doors, doorsSrc: src, doorsFresh: fresh });
-        doorsTotal += doors;
-        walk = t.center;
       }
-      if (merged.length < van.members.length) {
-        shortfallZips.push({ zip: zs.zip, missing: van.members.length - merged.length });
-      }
+      chain.push({ ...t, doors, doorsSrc: src, doorsFresh: fresh });
+      doorsTotal += doors;
+      walk = t.center;
+    }
+    const pool1Left = pool1.length; // areas still owed a knock after today
+    if (merged.length < van.members.length) {
+      shortfallZips.push({ zip: zs.zip, missing: van.members.length - merged.length });
+    }
 
       // Mentor rides last (owner ask): every rep is on the ground before the
       // mentor parks at the final area and knocks too.
@@ -1048,6 +1209,11 @@ async function runAssign(opts: {
           `Turf Invaders ${mmdd} — Van ${van.name}`,
           `ZIP ${zs.zip}${zs.perf.top_city ? ` (${zs.perf.top_city})` : ""} · ~${doorsTotal} doors` +
             (peaks ? ` · best knock ${peaks}` : ""),
+          ...(scrub
+            ? [
+                `Scrub pass ${scrub.pass}/2 — ${merged.length - pool1Left} of ${merged.length} areas after today`,
+              ]
+            : []),
           `Drop-offs in order from the ${office.label} office:`,
         ];
         let n = 1;
@@ -1079,8 +1245,158 @@ async function runAssign(opts: {
         turfs_dealt: chain.length,
         turfs_needed: van.members.length,
         text_to: phone ? `…${phone.slice(-4)}` : null,
+        ...(scrub
+          ? {
+              zip_pass: scrub.pass,
+              areas_done: merged.length - pool1Left,
+              areas_total: merged.length,
+            }
+          : {}),
       });
+      return { chainLen: chain.length, pool1Left, total: merged.length, preComplete: false };
+  };
+
+  // Nearest eligible neighbor zip — "when we move, we move to the NEXT zip".
+  const pickNextZip = (office: string, from: LatLng, exclude: Set<string>): string | null => {
+    let best: string | null = null;
+    let bestD = Infinity;
+    for (const s of byOffice.get(office) ?? []) {
+      if (exclude.has(s.zip)) continue;
+      const b = boundaries.get(s.zip);
+      if (!b) continue;
+      const d = haversineM(from, boundaryCenter(b));
+      if (d < bestD) {
+        bestD = d;
+        best = s.zip;
+      }
+    }
+    return best;
+  };
+
+  const scrubWrites: Array<{
+    team_id: string;
+    zip: string;
+    pass: number;
+    zip_started_at: string;
+    pass_started_at: string;
+  }> = [];
+  const scrubCompleted: Array<{ team_id: string; zip: string }> = [];
+  const nowIso = now.toISOString();
+
+  for (const van of rotated) {
+    let dealt = false;
+    const state = scrubState.get(van.id) ?? null;
+
+    if (state) {
+      // Scrub mode: stay on the current zip; advance pass → zip as each
+      // completes. Up to 4 hops a morning absorbs empty or finished zips.
+      let zip = state.zip;
+      let pass: 1 | 2 = state.pass;
+      let zipStartedAt = state.zipStartedAt;
+      let passStartedAt = state.passStartedAt;
+
+      const advance = (completed: boolean, from: LatLng): boolean => {
+        if (completed) {
+          if (!recentlyScrubbed.has(zip)) scrubCompleted.push({ team_id: van.id, zip });
+          recentlyScrubbed.add(zip);
+        }
+        const ex = new Set<string>([...takenZips, ...recentlyScrubbed, zip]);
+        for (const [tid, z] of activeScrubZips) if (tid !== van.id) ex.add(z);
+        const next = pickNextZip(van.office, from, ex);
+        if (!next) return false;
+        zip = next;
+        pass = 1;
+        zipStartedAt = nowIso;
+        passStartedAt = nowIso;
+        activeScrubZips.set(van.id, zip);
+        return true;
+      };
+
+      for (let hop = 0; hop < 4 && !dealt; hop++) {
+        const boundary = boundaries.get(zip) ?? null;
+        if (!boundary) {
+          // No geometry for this zip — can't carve it; move along.
+          const from = (OFFICES[van.office] ?? OFFICES["San Diego"]).pt;
+          if (!advance(false, from)) break;
+          continue;
+        }
+        const zs = scoredByZip.get(zip) ?? syntheticZs(zip);
+        const cnt = dealCounts.get(zip) ?? new Map<string, number>();
+        const res = await dealZipToVan(van, zs, boundary, null, { pass, cnt });
+        if (res === null) {
+          // Zip holds no inventory at all — move on without a trophy.
+          if (!advance(false, boundaryCenter(boundary))) break;
+          continue;
+        }
+        if (res.preComplete) {
+          // Everything already knocked `pass` times before today.
+          if (pass === 1) {
+            pass = 2;
+            passStartedAt = nowIso;
+            continue;
+          }
+          if (!advance(true, boundaryCenter(boundary))) break;
+          continue;
+        }
+        dealt = true;
+        if (res.pool1Left === 0) {
+          // Today's deal closes the pass — set tomorrow's position now.
+          if (pass === 1) {
+            pass = 2;
+            passStartedAt = nowIso;
+          } else {
+            advance(true, boundaryCenter(boundary));
+          }
+        }
+      }
+
+      scrubWrites.push({
+        team_id: van.id,
+        zip,
+        pass,
+        zip_started_at: zipStartedAt,
+        pass_started_at: passStartedAt,
+      });
+      if (!dealt) {
+        vanPlans.push({
+          van: van.name,
+          office: van.office,
+          zip,
+          note: "scrub: no reachable inventory — draw turfs or widen the zip list",
+        });
+      }
+      continue;
+    }
+
+    // No scrub position yet (new van): the score-ranked pick chooses its
+    // first zip — sector cohesion keeps it near the fleet — then it camps.
+    const anchor = sectorAnchor.get(van.office) ?? null;
+    const otherZips = new Set<string>(recentlyScrubbed);
+    for (const [tid, z] of activeScrubZips) if (tid !== van.id) otherZips.add(z);
+    const ranked = (byOffice.get(van.office) ?? [])
+      .filter((s) => !takenZips.has(s.zip) && !otherZips.has(s.zip))
+      .map((s) => {
+        const boundary = boundaries.get(s.zip);
+        if (!anchor || !boundary) return { zs: s, eff: s.score, distKm: null as number | null };
+        const distKm = haversineM(anchor, boundaryCenter(boundary)) / 1000;
+        return { zs: s, eff: s.score * sectorFactor(distKm), distKm };
+      })
+      .sort((a, b) => b.eff - a.eff);
+
+    for (const { zs, distKm } of ranked.slice(0, ZIP_SCAN_LIMIT)) {
+      const boundary = boundaries.get(zs.zip);
+      if (!boundary) continue;
+      const res = await dealZipToVan(van, zs, boundary, distKm, null);
+      if (res === null) continue; // nothing to walk here — next ZIP
       dealt = true;
+      activeScrubZips.set(van.id, zs.zip);
+      scrubWrites.push({
+        team_id: van.id,
+        zip: zs.zip,
+        pass: 1,
+        zip_started_at: nowIso,
+        pass_started_at: nowIso,
+      });
       break;
     }
 
@@ -1140,6 +1456,25 @@ async function runAssign(opts: {
       }
       wrote++;
     }
+
+    // Tomorrow's scrub positions + the trophy wall.
+    for (const w of scrubWrites) {
+      const { error } = await admin.from("van_scrub_state").upsert({
+        team_id: w.team_id,
+        zip: w.zip,
+        pass: w.pass,
+        zip_started_at: w.zip_started_at,
+        pass_started_at: w.pass_started_at,
+        updated_at: new Date().toISOString(),
+      });
+      if (error) throw error;
+    }
+    for (const c of scrubCompleted) {
+      const { error } = await admin
+        .from("zip_scrub_log")
+        .insert({ team_id: c.team_id, zip: c.zip });
+      if (error) throw error;
+    }
   }
 
   // ── Mentor texts (after the writes, so the plan the mentor reads is real) ──
@@ -1173,6 +1508,7 @@ async function runAssign(opts: {
     day_offs_excluded: offIds.size,
     mentor_text_enabled: mentorTextEnabled,
     mentor_texts: textResults,
+    zips_completed: scrubCompleted.map((c) => c.zip),
   };
   let runId: string | null = null;
   if (!opts.dryRun) {
