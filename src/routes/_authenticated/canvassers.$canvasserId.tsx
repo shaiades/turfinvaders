@@ -31,6 +31,7 @@ import { CoachingFlagChip, CoachingPanel } from "@/components/CoachingCard";
 import { CoachMessageComposer } from "@/components/CoachMessageComposer";
 import { ScorecardPanel } from "@/components/ScorecardPanel";
 import { AttendanceStrip } from "@/components/AttendanceBoard";
+import { EmployeeRecordsPanel } from "@/components/EmployeeRecords";
 import { Lock, EyeOff, Video } from "lucide-react";
 import { SpinningFighter } from "@/components/SpinningFighter";
 import { useRepCartoons, cartoonFor } from "@/hooks/useRepCartoons";
@@ -352,6 +353,17 @@ function CanvasserProfile() {
           the 1-on-1's second data point after the scorecard. Renders nothing
           until the engine has rows. RLS scopes it like the scorecard. */}
       {isRealUser && <AttendanceStrip userId={canvasserId} />}
+
+      {/* The paper trail (owner audit 2026-12-18): write-ups, Comeback and
+          Training Plans, recognition — the governor ladder's forms. Creation
+          is blocked on yourself (RLS enforces it too). */}
+      {isRealUser && (
+        <EmployeeRecordsPanel
+          userId={canvasserId}
+          displayName={profileQuery.data?.display_name ?? null}
+          canCreate={user?.id !== canvasserId}
+        />
+      )}
 
       {!canViewFull ? (
         <ArcadeCard className="p-8 text-center">

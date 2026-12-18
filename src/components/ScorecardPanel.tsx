@@ -26,6 +26,7 @@ import {
   useSaveScorecard,
   useScorecardHistory,
   useScorecardPrefill,
+  useWeeklyConfirmed,
 } from "@/hooks/useScorecard";
 
 /**
@@ -495,6 +496,7 @@ function MentorSection({
 }) {
   const save = useSaveScorecard(canvasserId, weekStartISO);
   const reopen = useReopenScorecard(canvasserId);
+  const weeklyConfirmedQ = useWeeklyConfirmed(canvasserId, weekStartISO);
   const [fixDone, setFixDone] = useState<boolean | null>(row?.last_fix_done ?? null);
   const [verdict, setVerdict] = useState<Verdict | null>(row?.verdict ?? null);
   const [help, setHelp] = useState(row?.mentor_help ?? "");
@@ -516,6 +518,28 @@ function MentorSection({
   const vDisplay = editable ? verdict : (row?.verdict ?? null);
   const fixDisplay = editable ? fixDone : (row?.last_fix_done ?? null);
 
+  // The governor, computed (role cards: 4 confirmed/week is the line; week 1
+  // under → Coach, week 2 → Comeback Plan, week 3 → the seat). Streak counts
+  // COMPLETED weeks walking back from the one before the selected week —
+  // the selected week is still being played.
+  const series = weeklyConfirmedQ.data ?? [];
+  let underStreak = 0;
+  for (let i = series.length - 2; i >= 0; i--) {
+    if (series[i].confirmed < 4) underStreak++;
+    else break;
+  }
+  const governor =
+    series.length === 0
+      ? null
+      : underStreak === 0
+        ? null
+        : underStreak === 1
+          ? { label: "Week 1 under the line — governor says: Coach.", tone: "text-warning border-warning/50 bg-warning/10" }
+          : underStreak === 2
+            ? { label: "Week 2 under the line — governor says: Comeback Plan.", tone: "text-warning border-warning/50 bg-warning/10" }
+            : { label: `Week ${underStreak} under the line — governor says: seat decision. Take it to the manager.`, tone: "text-destructive border-destructive/50 bg-destructive/10" };
+  const maxConfirmed = Math.max(8, ...series.map((w) => w.confirmed));
+
   return (
     <section className="space-y-3 rounded-md border border-border/70 bg-background/40 p-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -536,6 +560,34 @@ function MentorSection({
           ))}
         </span>
       </div>
+
+      {/* The 13-week trend + the governor, computed. Bars are confirmed leads
+          per week; the dotted line is the role cards' 4-a-week promotion
+          pace. The last bar is the selected (usually still-live) week. */}
+      {series.length > 0 && (
+        <div>
+          <div className="flex items-end gap-[3px] h-12" title="Confirmed leads, last 13 weeks">
+            {series.map((w) => (
+              <span
+                key={w.weekStart}
+                title={`${fmtWeek(w.weekStart)}: ${w.confirmed} confirmed`}
+                className={`flex-1 rounded-sm ${
+                  w.confirmed >= 4 ? "bg-victory/70" : "bg-destructive/60"
+                }`}
+                style={{ height: `${Math.max(8, (w.confirmed / maxConfirmed) * 100)}%` }}
+              />
+            ))}
+          </div>
+          <p className="mt-1 text-[10px] text-muted-foreground">
+            Confirmed per week · green = at or above the 4-a-week line · newest right
+          </p>
+          {governor && (
+            <p className={`mt-2 rounded border px-2 py-1.5 text-xs font-medium ${governor.tone}`}>
+              {governor.label}
+            </p>
+          )}
+        </div>
+      )}
 
       {/* Last week's fix */}
       <div className="flex flex-wrap items-center gap-2 text-sm">
