@@ -352,34 +352,72 @@ function hourLabelSms(h: number): string {
   return `${base}${ap}`;
 }
 
-/** One SMS via Twilio. Secrets: TWILIO_ACCOUNT_SID / TWILIO_AUTH_TOKEN /
+/** Fold the body onto the GSM-7 alphabet. Characters like — and · push
+ *  Twilio into UCS-2 encoding, which halves per-segment capacity (67 chars
+ *  instead of 153): Van Logan's 8-stop route became 16 segments and carriers
+ *  dropped it with error 30019 (content exceeded carrier limit). */
+function gsmSanitize(s: string): string {
+  return s
+    .replace(/[\u2014\u2013\u2012\u2212]/g, "-") // em/en dashes
+    .replace(/[\u00b7\u2022]/g, "-") // middle dot, bullet
+    .replace(/[\u2018\u2019\u201a\u201b]/g, "'")
+    .replace(/[\u201c\u201d\u201e]/g, '"')
+    .replace(/\u2026/g, "...")
+    .replace(/\u00a0/g, " ")
+    .replace(/[^\n\r\x20-\x7e]/g, "?");
+}
+
+/** Carriers cap concatenated SMS around 10 segments. Keep each message
+ *  under ~8.5 (1300 GSM-7 chars), splitting at line boundaries; a maps URL
+ *  always stays with the stop line above it. */
+function smsChunks(body: string): string[] {
+  const MAX = 1300;
+  if (body.length <= MAX) return [body];
+  const parts: string[] = [];
+  let cur = "";
+  for (const line of body.split("\n")) {
+    if (cur && !line.startsWith("https://") && cur.length + 1 + line.length > MAX) {
+      parts.push(cur);
+      cur = line;
+    } else {
+      cur = cur ? `${cur}\n${line}` : line;
+    }
+  }
+  if (cur) parts.push(cur);
+  return parts.map((p, i) => `(${i + 1}/${parts.length}) ${p}`);
+}
+
+/** One mentor text via Twilio, as one or more SMS that each fit under the
+ *  carrier segment cap. Secrets: TWILIO_ACCOUNT_SID / TWILIO_AUTH_TOKEN /
  *  TWILIO_FROM (the sending number, E.164). */
 async function sendSms(to: string, body: string): Promise<{ ok: boolean; error?: string }> {
   const sid = Deno.env.get("TWILIO_ACCOUNT_SID");
   const token = Deno.env.get("TWILIO_AUTH_TOKEN");
   const from = Deno.env.get("TWILIO_FROM");
   if (!sid || !token || !from) return { ok: false, error: "TWILIO secrets not set" };
-  try {
-    const res = await fetch(
-      `https://api.twilio.com/2010-04-01/Accounts/${sid}/Messages.json`,
-      {
-        method: "POST",
-        headers: {
-          Authorization: "Basic " + btoa(`${sid}:${token}`),
-          "Content-Type": "application/x-www-form-urlencoded",
+  for (const part of smsChunks(gsmSanitize(body))) {
+    try {
+      const res = await fetch(
+        `https://api.twilio.com/2010-04-01/Accounts/${sid}/Messages.json`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: "Basic " + btoa(`${sid}:${token}`),
+            "Content-Type": "application/x-www-form-urlencoded",
+          },
+          body: new URLSearchParams({ To: to, From: from, Body: part }),
+          signal: AbortSignal.timeout(15_000),
         },
-        body: new URLSearchParams({ To: to, From: from, Body: body }),
-        signal: AbortSignal.timeout(15_000),
-      },
-    );
-    if (!res.ok) {
-      const t = await res.text();
-      return { ok: false, error: `twilio ${res.status}: ${t.slice(0, 200)}` };
+      );
+      if (!res.ok) {
+        const t = await res.text();
+        return { ok: false, error: `twilio ${res.status}: ${t.slice(0, 200)}` };
+      }
+    } catch (e) {
+      return { ok: false, error: e instanceof Error ? e.message : String(e) };
     }
-    return { ok: true };
-  } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : String(e) };
   }
+  return { ok: true };
 }
 
 type BBox = { s: number; n: number; w: number; e: number };
