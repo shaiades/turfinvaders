@@ -287,6 +287,43 @@ export type Database = {
           },
         ]
       }
+      attendance_days: {
+        Row: {
+          computed_at: string
+          day: string
+          first_in: string | null
+          minutes_late: number
+          override_by: string | null
+          override_reason: string | null
+          source: string
+          status: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          computed_at?: string
+          day: string
+          first_in?: string | null
+          minutes_late?: number
+          override_by?: string | null
+          override_reason?: string | null
+          source?: string
+          status: string
+          user_id: string
+        }
+        Update: {
+          computed_at?: string
+          day?: string
+          first_in?: string | null
+          minutes_late?: number
+          override_by?: string | null
+          override_reason?: string | null
+          source?: string
+          status?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       attendance_overrides: {
         Row: {
           created_at: string

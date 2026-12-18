@@ -6,6 +6,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useAuth } from "@/hooks/useAuth";
 import { isManagerRole } from "@/lib/role-policy";
 import { addDaysISO, dateFromISO, laWeekStartISO } from "@/lib/dates";
+import { summarizeWeek, useAttendanceRange } from "@/hooks/useAttendance";
 import {
   NEXT_STEPS,
   SCORECARD_MUSTS,
@@ -210,6 +211,8 @@ function RepHalf({
 }) {
   const prefillQ = useScorecardPrefill(editable ? canvasserId : undefined, weekStartISO);
   const save = useSaveScorecard(canvasserId, weekStartISO);
+  const attendanceQ = useAttendanceRange(weekStartISO, addDaysISO(weekStartISO, 5), canvasserId);
+  const attendanceSummary = summarizeWeek(attendanceQ.data ?? []);
 
   // Draft state seeded from the saved row; app numbers fill the gaps so a
   // fresh card is one glance + three text boxes, not data entry.
@@ -321,6 +324,21 @@ function RepHalf({
             );
           })}
         </div>
+        {/* What the clock says (attendance engine, 2026-12-18) — keeps the
+            self-reported "shifts"/"clock" musts honest without blocking them. */}
+        {attendanceSummary && attendanceSummary.scored > 0 && (
+          <p className="mt-2 text-[11px] md:text-xs text-muted-foreground">
+            Clock check: worked {attendanceSummary.worked} day
+            {attendanceSummary.worked === 1 ? "" : "s"} this week
+            {attendanceSummary.late > 0 && (
+              <span className="text-warning"> · {attendanceSummary.late} late</span>
+            )}
+            {attendanceSummary.absent > 0 && (
+              <span className="text-destructive"> · {attendanceSummary.absent} no-show</span>
+            )}
+            {attendanceSummary.excused > 0 && <span> · {attendanceSummary.excused} excused</span>}
+          </p>
+        )}
       </div>
 
       {/* Win / blocker / fix */}
