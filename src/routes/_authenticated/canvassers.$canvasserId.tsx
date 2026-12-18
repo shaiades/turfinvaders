@@ -30,6 +30,7 @@ import { useState } from "react";
 import { CoachingFlagChip, CoachingPanel } from "@/components/CoachingCard";
 import { CoachMessageComposer } from "@/components/CoachMessageComposer";
 import { ScorecardPanel } from "@/components/ScorecardPanel";
+import { AttendanceStrip } from "@/components/AttendanceBoard";
 import { Lock, EyeOff, Video } from "lucide-react";
 import { SpinningFighter } from "@/components/SpinningFighter";
 import { useRepCartoons, cartoonFor } from "@/hooks/useRepCartoons";
@@ -346,6 +347,11 @@ function CanvasserProfile() {
           mode="mentor"
         />
       )}
+
+      {/* Last 4 weeks of clock-scored attendance (owner audit 2026-12-18) —
+          the 1-on-1's second data point after the scorecard. Renders nothing
+          until the engine has rows. RLS scopes it like the scorecard. */}
+      {isRealUser && <AttendanceStrip userId={canvasserId} />}
 
       {!canViewFull ? (
         <ArcadeCard className="p-8 text-center">

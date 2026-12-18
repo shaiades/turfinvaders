@@ -46,6 +46,7 @@ import { TimeClock } from "@/components/TimeClock";
 import { TimeClockReviewQueue } from "@/components/TimeClockReviewQueue";
 import { VanClockConsole } from "@/components/VanClockConsole";
 import { DayOffQueue } from "@/components/DayOffQueue";
+import { AttendanceBoard } from "@/components/AttendanceBoard";
 import { DayOffRequestCard } from "@/components/DayOffRequestCard";
 import { ObjectionReviewPanel } from "@/components/ObjectionReviewPanel";
 import { MentorOneOnOnes } from "@/components/MentorOneOnOnes";
@@ -350,6 +351,8 @@ function HrDashboard() {
           <DayOffRequestCard userId={user.id} />
         </div>
       ) : null}
+      {/* Attendance (owner audit 2026-12-18): clock-scored, whole company. */}
+      <AttendanceBoard teamId={null} canEdit />
       <TimesheetEditor
         key={`${week ?? ""}|${person ?? ""}`}
         initial={week || person ? { week, person } : undefined}
@@ -453,7 +456,9 @@ function OwnerDashboard({ visibility }: { visibility: boolean }) {
               sits at the top — managers can fill the mentor half there. */}
           <MentorOneOnOnes teamId={null} />
         </TabsContent>
-        <TabsContent value="timesheets" className="mt-0">
+        <TabsContent value="timesheets" className="mt-0 space-y-4 md:space-y-6">
+          {/* Attendance (owner audit 2026-12-18): clock-scored, whole company. */}
+          <AttendanceBoard teamId={null} canEdit />
           {/* Keyed so a payroll "timesheets" deep link re-applies even when
               the tab is already mounted. */}
           <TimesheetEditor
@@ -695,6 +700,9 @@ function CaptainDashboard({ teamId, visibility }: { teamId: string | null; visib
           {/* Crew day-off requests awaiting this captain (approve/deny with a
               note; the RPC blocks self-review). Silent when empty. */}
           <DayOffQueue teamId={teamId} />
+          {/* The van's week, scored from the time clock (owner audit
+              2026-12-18). Mentors correct their own crew's days here. */}
+          {teamId && <AttendanceBoard teamId={teamId} canEdit />}
           {/* Dojo takes from THIS van awaiting review (owner decision
               2026-10-15: captains coach their own crew). RLS scopes the
               queue; the review RPC enforces same-team + no self-review. */}
