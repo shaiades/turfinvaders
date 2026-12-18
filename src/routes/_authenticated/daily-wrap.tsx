@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { ArcadeCard, ArcadePanel } from "@/components/arcade";
 import { GlossarySheet } from "@/components/GlossarySheet";
-import { AlertTriangle, Info, Play, Users } from "lucide-react";
+import { AlertTriangle, Info, Play, Trophy, Users } from "lucide-react";
 import { WrapShow } from "@/components/WrapShow";
 import { TeamWrapShow } from "@/components/TeamWrapShow";
 import { ArcadeFxToggle } from "@/components/ArcadeFxToggle";
@@ -81,6 +81,75 @@ function DoughnutCard({
   );
 }
 
+/** The two weekly pay-tier clubs as data — same section shape, different
+ *  shine. Style objects live here (not inline) so chips stop re-creating
+ *  them per render. (Removed with the next-days rework, restored same day —
+ *  owner call 2026-12-18: the raise roster stays on the wrap.) */
+const AWARD_TIERS: Array<{
+  key: "bosses" | "club";
+  title: string;
+  titleClass: string;
+  empty: string;
+  emoji: string;
+  chipClass: string;
+  chipStyle: React.CSSProperties;
+}> = [
+  {
+    key: "bosses",
+    // The clubs ARE the pay tiers (audit P2-5) — naming the raise turns the
+    // award into money instead of trivia. Role-cards plan (2026-12-07):
+    // $35/hr starts at 8 points, $28/hr at 4 — the old 3/7 "Boss" tiers died
+    // with the rank ladder.
+    title: "8+ Point Club · the $35/hr tier",
+    titleClass: "text-[var(--neon-blue,#00f0ff)]",
+    empty: "No one at the top tier yet this week.",
+    emoji: "👑",
+    chipClass: "inline-flex items-center gap-2 px-4 py-2 rounded-full font-display text-sm",
+    chipStyle: {
+      color: "var(--victory)",
+      background: "color-mix(in oklab, var(--victory) 14%, transparent)",
+      border: "2px solid var(--victory)",
+      boxShadow: "0 0 20px color-mix(in oklab, var(--victory) 60%, transparent)",
+      textShadow: "0 0 12px color-mix(in oklab, var(--victory) 80%, transparent)",
+    },
+  },
+  {
+    key: "club",
+    title: "4+ Point Club · the $28/hr tier",
+    titleClass: "text-muted-foreground",
+    empty: "No one in the club yet.",
+    emoji: "⭐",
+    chipClass: "inline-flex items-center gap-2 px-3 py-1.5 rounded-full font-display text-xs",
+    chipStyle: {
+      color: "var(--neon-blue, #00f0ff)",
+      background: "color-mix(in oklab, #00f0ff 12%, transparent)",
+      border: "1.5px solid #00f0ff",
+      boxShadow: "0 0 14px color-mix(in oklab, #00f0ff 55%, transparent)",
+    },
+  },
+];
+
+function AwardSection({ tier, rows }: { tier: (typeof AWARD_TIERS)[number]; rows: Row[] }) {
+  return (
+    <div>
+      <h3 className={`font-display text-xs uppercase tracking-widest mb-2 ${tier.titleClass}`}>
+        {tier.title}
+      </h3>
+      {rows.length === 0 ? (
+        <p className="text-sm text-muted-foreground">{tier.empty}</p>
+      ) : (
+        <ul className="flex flex-wrap gap-2">
+          {rows.map((r) => (
+            <li key={r.id} className={tier.chipClass} style={tier.chipStyle}>
+              {tier.emoji} {r.name} · {r.weekPoints}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 function DailyWrap() {
   const { today, yday, wkStart, locked } = reportDates();
   const [glossaryOpen, setGlossaryOpen] = useState(false);
@@ -133,7 +202,7 @@ function DailyWrap() {
   });
   const nextDaysByUser = useMemo(() => nextDaysQ.data?.byUser ?? {}, [nextDaysQ.data]);
 
-  const { suspension, doughnuts, board } = useMemo(() => {
+  const { suspension, doughnuts, board, club3, bosses7 } = useMemo(() => {
     // `recent` keeps week-gone reps out of the freezer (see src/lib/suspension.ts);
     // `tracked` honors the same X-dismissals (suspension_tracked=false) as the
     // Fleet Dispatch banner; `active` drops archived/removed reps the moment
@@ -172,7 +241,14 @@ function DailyWrap() {
       .filter((r) => r.active)
       .map((r) => ({ ...r, nextDays: nextDaysByUser[r.id] ?? 0 }))
       .sort((a, b) => b.nextDays - a.nextDays || a.name.localeCompare(b.name));
-    return { suspension, doughnuts, board };
+    // Role-cards tiers (2026-12-07): $28/hr at 4–7 points, $35/hr at 8+.
+    const club3 = rows
+      .filter((r) => r.weekPoints >= 4 && r.weekPoints < 8)
+      .sort((a, b) => b.weekPoints - a.weekPoints);
+    const bosses7 = rows
+      .filter((r) => r.weekPoints >= 8)
+      .sort((a, b) => b.weekPoints - a.weekPoints);
+    return { suspension, doughnuts, board, club3, bosses7 };
   }, [rows, clockReady, clockedOn, yday, yday2, nextDaysByUser]);
 
   if (isLoading) return <div className="text-sm text-muted-foreground">Loading daily wrap…</div>;
@@ -300,15 +376,31 @@ function DailyWrap() {
         />
       )}
 
-      {/* THE report (owner ask 2026-12-17: the wrap should JUST tell us the
+      {/* THE report (owner ask 2026-12-17: the wrap's headline is the
           confirmed next-days each CD rep got): scorers first with the
-          confetti, every rep listed. Replaces the leads-ranked Winners list
-          and the Weekly Pay Tiers panel — the 4+/8+ point clubs still pay
-          ($28/$35/hr, role-cards plan) but live off this page now. */}
+          confetti, every rep listed. Replaces the old leads-ranked Winners
+          list. */}
       <NextDayBoard board={board} selfId={selfId} loaded={nextDaysQ.isSuccess} />
 
-      {/* Dojo stays — training praise, not a dead pay tier. Silent when
-          nobody got approved this week (it renders its own panel). */}
+      {/* The weekly pay-tier clubs — who's earned the raise this week
+          (restored 2026-12-18, owner call: the raise roster stays). */}
+      <ArcadePanel
+        title="Weekly Pay Tiers"
+        action={
+          <span className="text-[10px] font-display uppercase tracking-widest text-muted-foreground">
+            <Trophy className="inline w-3 h-3 mr-1" />
+            Week of {wkStart}
+          </span>
+        }
+      >
+        <div className="space-y-6">
+          <AwardSection tier={AWARD_TIERS[0]} rows={bosses7} />
+          <AwardSection tier={AWARD_TIERS[1]} rows={club3} />
+        </div>
+      </ArcadePanel>
+
+      {/* Dojo praise — silent when nobody got approved this week (it
+          renders its own panel). */}
       <DojoApprovedLine wkStart={wkStart} />
 
       {/* Doughnut Zone + Suspension — coach-private (owner flag): captain /
