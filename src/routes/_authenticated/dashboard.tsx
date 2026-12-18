@@ -368,13 +368,24 @@ function OwnerDashboard({ visibility }: { visibility: boolean }) {
           <h1 className="font-display text-lg md:text-2xl text-foreground truncate">COMMAND</h1>
           <VisibilityChip on={visibility} />
         </div>
-        <div className="hidden md:block shrink-0">
+        {/* One toolbar row (owner ask 2026-12-18, "Apple-simple"): the
+            broadcast tools used to float on a second row above the tabs. */}
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <button
+            type="button"
+            onClick={() => setArenaOpen(true)}
+            className="inline-flex min-h-11 items-center gap-2 rounded-md border border-border px-3 font-display text-xs uppercase tracking-widest text-neon transition hover:bg-surface md:min-h-0"
+          >
+            📺 Arena Mode
+          </button>
+          <ShoutoutComposer />
+          <BountyComposer />
           <Dialog open={importOpen} onOpenChange={setImportOpen}>
             <DialogTrigger asChild>
               <Button
                 size="sm"
                 variant="outline"
-                className="font-display text-[10px] tracking-widest uppercase shrink-0"
+                className="hidden md:inline-flex font-display text-[10px] tracking-widest uppercase shrink-0"
               >
                 <FileSpreadsheet className="w-3.5 h-3.5 mr-2" />
                 Import CSV
@@ -394,19 +405,6 @@ function OwnerDashboard({ visibility }: { visibility: boolean }) {
           </Dialog>
         </div>
       </div>
-
-      {/* §6 Shoutout + Arena — broadcast praise + the office-TV view. */}
-      <div className="flex flex-wrap justify-end gap-2">
-        <button
-          type="button"
-          onClick={() => setArenaOpen(true)}
-          className="inline-flex min-h-11 items-center gap-2 rounded-md border border-border px-3 font-display text-xs uppercase tracking-widest text-neon transition hover:bg-surface md:min-h-0"
-        >
-          📺 Arena Mode
-        </button>
-        <ShoutoutComposer />
-        <BountyComposer />
-      </div>
       {arenaOpen && <ArenaMode onExit={() => setArenaOpen(false)} />}
 
       <Tabs
@@ -425,6 +423,15 @@ function OwnerDashboard({ visibility }: { visibility: boolean }) {
         </div>
 
         <TabsContent value="dispatch" className="mt-0">
+          {/* The per-device alerts switch rides the landing tab (owner ask
+              2026-12-18) — it lived at the bottom of Settings, where nobody
+              newly handed an owner seat would find it. */}
+          <div className="mb-4 md:mb-6">
+            <PushAlertsCard
+              title="Alerts"
+              description="One switch per device: flagged punches, Objection Dojo submissions, and sale KA-CHINGs all ping you here once it's on."
+            />
+          </div>
           {/* Phase 5: today's coaching moments worth a 🎥, one-tap send.
               Renders nothing on a quiet day (it owns its bottom margin). */}
           <CoachTriggersCard />
@@ -463,15 +470,12 @@ function OwnerDashboard({ visibility }: { visibility: boolean }) {
               <Link to="/users">Manage Players</Link>
             </NeonButton>
           </ArcadeCard>
-          <PushAlertsCard
-            title="Alerts on this device"
-            description="One switch per device: flagged punches, Objection Dojo submissions, and sale KA-CHINGs all ping you here once it's on."
-          />
-          {/* Arcade Score v2 — the canvasser points economy, live-tunable
-              (engagement audit 2026-11-03). The switch is the master flag. */}
-          <ArcadeRulesAdmin />
           <WeeklyScheduleSettings />
           <CompanySettingsPanel />
+          {/* Arcade Score v2 — the canvasser points economy, live-tunable
+              (engagement audit 2026-11-03). The switch is the master flag.
+              Last: the most specialized panel, touched the least. */}
+          <ArcadeRulesAdmin />
         </TabsContent>
       </Tabs>
     </div>
