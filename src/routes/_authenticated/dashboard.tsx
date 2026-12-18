@@ -26,6 +26,7 @@ import { HistoricalImporter } from "@/components/HistoricalImporter";
 import { PayrollLedger } from "@/components/PayrollLedger";
 import { TimesheetEditor } from "@/components/TimesheetEditor";
 import { FleetDispatch } from "@/components/FleetDispatch";
+import { StillInHouseQueue } from "@/components/StillInHouseQueue";
 import { WeeklyScheduleSettings } from "@/components/WeeklyScheduleSettings";
 import { CompanySettingsPanel } from "@/components/CompanySettingsPanel";
 import { AddPlayerDialog } from "@/components/AddPlayerDialog";
@@ -427,6 +428,9 @@ function OwnerDashboard({ visibility }: { visibility: boolean }) {
           {/* Phase 5: today's coaching moments worth a 🎥, one-tap send.
               Renders nothing on a quiet day (it owns its bottom margin). */}
           <CoachTriggersCard />
+          {/* Reps stuck in a sit who can't make their next lead — live GPS
+              pings needing a cover rep or a push call. Nothing on a quiet day. */}
+          <StillInHouseQueue />
           <FleetDispatch />
         </TabsContent>
         <TabsContent value="oneonones" className="mt-0 space-y-4">
@@ -788,6 +792,9 @@ function CaptainDashboard({ teamId, visibility }: { teamId: string | null; visib
 
         {/* ── BOARD — dispatch + the active-jobs map ───────────────────── */}
         <TabsContent value="board" className="mt-0 space-y-4 md:space-y-6">
+          {/* Reps stuck in a sit who can't make their next lead — live GPS
+              pings needing a cover rep or a push call. Nothing on a quiet day. */}
+          <StillInHouseQueue />
           {/* "10 doors around every active job" (owner ask 2026-11-04). */}
           <ActiveJobsCommand />
           {van ? (
