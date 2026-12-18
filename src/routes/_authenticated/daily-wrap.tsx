@@ -15,6 +15,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useArcadeFlags } from "@/hooks/useArcadeFlags";
 import { isManagerRole } from "@/lib/roles";
 import { sumLogCounters, useTodayLogs } from "@/hooks/useDailyLogs";
+import { getNextDayCounts } from "@/lib/dispatch.functions";
 
 /** Untyped table access (ObjectionDojo's pattern) until generated types
  *  catch up with gratitude_entries / objection_attempts reads here. */
@@ -80,9 +81,10 @@ function DoughnutCard({
   );
 }
 
-/** The two weekly award tiers as data — same section shape, different shine.
- *  Style objects live here (not inline) so chips stop re-creating them per
- *  render; values are byte-identical to the originals. */
+/** The two weekly pay-tier clubs as data — same section shape, different
+ *  shine. Style objects live here (not inline) so chips stop re-creating
+ *  them per render. (Removed with the next-days rework, restored same day —
+ *  owner call 2026-12-18: the raise roster stays on the wrap.) */
 const AWARD_TIERS: Array<{
   key: "bosses" | "club";
   title: string;
@@ -190,7 +192,17 @@ function DailyWrap() {
 
   const { data: rows = [], isLoading } = useDailyWrapRows(today);
 
-  const { suspension, doughnuts, winners, club3, bosses7 } = useMemo(() => {
+  // THE wrap stat (owner ask 2026-12-17: "the daily wrap should just be
+  // telling us how many confirmed next-days each CD rep got"): per-rep
+  // next_days for the report day, via the server fn — daily_logs reads are
+  // RLS-scoped to self + staff while this page is an all-viewer surface.
+  const nextDaysQ = useQuery({
+    queryKey: ["daily_wrap", "next_days", today],
+    queryFn: async () => getNextDayCounts({ data: { date: today } }),
+  });
+  const nextDaysByUser = useMemo(() => nextDaysQ.data?.byUser ?? {}, [nextDaysQ.data]);
+
+  const { suspension, doughnuts, board, club3, bosses7 } = useMemo(() => {
     // `recent` keeps week-gone reps out of the freezer (see src/lib/suspension.ts);
     // `tracked` honors the same X-dismissals (suspension_tracked=false) as the
     // Fleet Dispatch banner; `active` drops archived/removed reps the moment
@@ -222,9 +234,13 @@ function DailyWrap() {
         clockReady &&
         clockedOn(r.id, yday),
     );
-    const winners = rows
-      .filter((r) => r.todayLeads >= 1)
-      .sort((a, b) => b.todayLeads - a.todayLeads);
+    // The Confirmed Next Days board: every active CD rep (pseudo lead
+    // sources are already filtered out of `rows`), scorers ranked first,
+    // zeros dimmed below them — "each rep" means the zeros show too.
+    const board = rows
+      .filter((r) => r.active)
+      .map((r) => ({ ...r, nextDays: nextDaysByUser[r.id] ?? 0 }))
+      .sort((a, b) => b.nextDays - a.nextDays || a.name.localeCompare(b.name));
     // Role-cards tiers (2026-12-07): $28/hr at 4–7 points, $35/hr at 8+.
     const club3 = rows
       .filter((r) => r.weekPoints >= 4 && r.weekPoints < 8)
@@ -232,8 +248,8 @@ function DailyWrap() {
     const bosses7 = rows
       .filter((r) => r.weekPoints >= 8)
       .sort((a, b) => b.weekPoints - a.weekPoints);
-    return { suspension, doughnuts, winners, club3, bosses7 };
-  }, [rows, clockReady, clockedOn, yday, yday2]);
+    return { suspension, doughnuts, board, club3, bosses7 };
+  }, [rows, clockReady, clockedOn, yday, yday2, nextDaysByUser]);
 
   if (isLoading) return <div className="text-sm text-muted-foreground">Loading daily wrap…</div>;
 
@@ -276,8 +292,7 @@ function DailyWrap() {
           Report date {today} (PT) · Prior {yday}
         </p>
         <p className="text-[10px] text-muted-foreground mt-0.5 font-display uppercase tracking-widest">
-          Lead counts credit the day the lead was submitted · confirms recorded later update that
-          day
+          Next Days = appointments confirmed to run tomorrow, from each rep's Log
         </p>
       </div>
 
@@ -357,14 +372,18 @@ function DailyWrap() {
           doors={my.doors_knocked}
           talked={my.people_talked_to}
           leads={rows.find((r) => r.id === selfId)?.todayLeads ?? my.leads_called_in}
-          weekPoints={rows.find((r) => r.id === selfId)?.weekPoints ?? 0}
+          nextDays={nextDaysByUser[selfId] ?? my.next_days}
         />
       )}
 
-      {/* Winners BEFORE the zero lists — celebration first, then the heat. */}
-      <WinnersPanel winners={winners} selfId={selfId} />
+      {/* THE report (owner ask 2026-12-17: the wrap's headline is the
+          confirmed next-days each CD rep got): scorers first with the
+          confetti, every rep listed. Replaces the old leads-ranked Winners
+          list. */}
+      <NextDayBoard board={board} selfId={selfId} loaded={nextDaysQ.isSuccess} />
 
-      {/* The weekly pay-tier clubs — who's earned the raise this week. */}
+      {/* The weekly pay-tier clubs — who's earned the raise this week
+          (restored 2026-12-18, owner call: the raise roster stays). */}
       <ArcadePanel
         title="Weekly Pay Tiers"
         action={
@@ -377,9 +396,12 @@ function DailyWrap() {
         <div className="space-y-6">
           <AwardSection tier={AWARD_TIERS[0]} rows={bosses7} />
           <AwardSection tier={AWARD_TIERS[1]} rows={club3} />
-          <DojoApprovedLine wkStart={wkStart} />
         </div>
       </ArcadePanel>
+
+      {/* Dojo praise — silent when nobody got approved this week (it
+          renders its own panel). */}
+      <DojoApprovedLine wkStart={wkStart} />
 
       {/* Doughnut Zone + Suspension — coach-private (owner flag): captain /
           manager views only; hidden from the public canvasser Wrap. */}
@@ -449,26 +471,26 @@ function DailyWrap() {
   );
 }
 
-/** The reader's own day, in the day's own currencies: doors, leads, week
- *  points. Projected dollars live on the Active Run map pill and the cinematic
- *  Wrap now (consolidation 2026-10-05), not on this static recap. Every value
- *  rides caches other pages warm. */
+/** The reader's own day, in the day's own currencies: doors, leads, and the
+ *  headline — confirmed next-days. (Wk Pts left with the role-cards pay plan;
+ *  projected dollars live on the Active Run map pill and the cinematic Wrap,
+ *  consolidation 2026-10-05.) Every value rides caches other pages warm. */
 function YourDayCard({
   doors,
   talked,
   leads,
-  weekPoints,
+  nextDays,
 }: {
   doors: number;
   talked: number;
   leads: number;
-  weekPoints: number;
+  nextDays: number;
 }) {
   const stats: Array<{ label: string; value: string; cls: string }> = [
     { label: "Doors", value: doors.toLocaleString(), cls: "text-neon" },
     { label: "Talked", value: talked.toLocaleString(), cls: "text-accent" },
     { label: "Leads", value: leads.toLocaleString(), cls: "text-victory" },
-    { label: "Wk Pts", value: weekPoints.toLocaleString(), cls: "text-victory" },
+    { label: "Next Days", value: nextDays.toLocaleString(), cls: "text-victory" },
   ];
   return (
     <ArcadeCard className="p-4">
@@ -517,10 +539,7 @@ function DojoApprovedLine({ wkStart }: { wkStart: string }) {
   });
   if (!data || data.length === 0) return null;
   return (
-    <div>
-      <h3 className="font-display text-xs uppercase tracking-widest mb-2 text-muted-foreground">
-        🥋 Dojo Approved This Week
-      </h3>
+    <ArcadePanel title="🥋 Dojo Approved This Week">
       <ul className="flex flex-wrap gap-2">
         {data.map((name) => (
           <li
@@ -531,7 +550,7 @@ function DojoApprovedLine({ wkStart }: { wkStart: string }) {
           </li>
         ))}
       </ul>
-    </div>
+    </ArcadePanel>
   );
 }
 
@@ -580,7 +599,23 @@ function GratitudeWall() {
   );
 }
 
-function WinnersPanel({ winners, selfId }: { winners: Row[]; selfId?: string }) {
+type BoardRow = Row & { nextDays: number };
+
+/** The headline board (owner ask 2026-12-17): confirmed next-days per CD
+ *  rep. Scorers ranked with confetti; zeros listed dimmed below — "each
+ *  rep" means the whole active roster shows, not just the winners. */
+function NextDayBoard({
+  board,
+  selfId,
+  loaded,
+}: {
+  board: BoardRow[];
+  selfId?: string;
+  loaded: boolean;
+}) {
+  const winners = board.filter((r) => r.nextDays > 0);
+  const zeros = board.filter((r) => r.nextDays === 0);
+  const total = winners.reduce((s, r) => s + r.nextDays, 0);
   const hostRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!hostRef.current || winners.length === 0) return;
@@ -617,15 +652,17 @@ function WinnersPanel({ winners, selfId }: { winners: Row[]; selfId?: string }) 
         />
         <header className="flex items-center justify-between border-b border-border px-5 py-3">
           <h2 className="font-display text-xs text-neon uppercase tracking-widest">
-            Today's Winners 🎉
+            Confirmed Next Days 📅
           </h2>
           <span className="text-[10px] font-display uppercase tracking-widest text-muted-foreground">
-            {winners.length} on the board
+            {total} confirmed · {winners.length} on the board
           </span>
         </header>
         <div className="p-5 relative">
-          {winners.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No leads yet today.</p>
+          {!loaded ? (
+            <p className="text-sm text-muted-foreground">Loading next-day confirms…</p>
+          ) : winners.length === 0 ? (
+            <p className="text-sm text-muted-foreground">No next-days confirmed yet today.</p>
           ) : (
             <ol className="divide-y divide-border">
               {winners.map((r, i) => (
@@ -646,11 +683,21 @@ function WinnersPanel({ winners, selfId }: { winners: Row[]; selfId?: string }) 
                     <span className="font-medium truncate">{r.name}</span>
                   </div>
                   <span className="font-display text-sm text-victory">
-                    {r.todayLeads} lead{r.todayLeads === 1 ? "" : "s"}
+                    {r.nextDays} next day{r.nextDays === 1 ? "" : "s"}
                   </span>
                 </li>
               ))}
             </ol>
+          )}
+          {loaded && zeros.length > 0 && (
+            <div className="mt-4">
+              <h3 className="font-display text-[10px] uppercase tracking-widest text-muted-foreground mb-1.5">
+                Still at zero
+              </h3>
+              <p className="text-xs text-muted-foreground/80 leading-relaxed">
+                {zeros.map((r) => r.name).join(" · ")}
+              </p>
+            </div>
           )}
         </div>
       </section>

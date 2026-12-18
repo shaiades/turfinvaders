@@ -262,7 +262,7 @@ export function TimeClock({ userId }: { userId: string }) {
         toast.success("Clocked in — early start pre-approved");
       } else if (laHour < 7) {
         toast.info("Clocked in early", {
-          description: "Before 7:00 AM — your mentor or manager will review and approve.",
+          description: "Before 7:00 AM — HR will review and approve.",
         });
       } else if (sundayNow) {
         toast.info("Clocked in on a Sunday", {

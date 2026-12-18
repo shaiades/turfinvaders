@@ -1,9 +1,13 @@
-// Web Push for flagged time-clock punches (owner directive 2026-08-24).
+// Web Push for flagged time-clock punches (owner directive 2026-08-24;
+// audience narrowed 2026-12-17: time-clock approval is HR's desk now).
 //
 // Two callers:
-//   1) The time_entries trigger (via pg_net) with x-notify-secret — fans a
-//      push out to the review audience: owners, Managers, and the worker's
-//      own captain, never the worker themselves.
+//   1) The time_entries trigger (via pg_net) with x-notify-secret — pushes
+//      to HR (Zuleyma) only, never the worker themselves. Owners, Managers
+//      and captains are deliberately OFF this alert (owner ask 2026-12-17:
+//      "get the noise off everyone's screen"); if the company ever has no
+//      hr-role account, the push falls back to owners + Managers so flags
+//      never go silent — they still block the payroll freeze.
 //   2) A signed-in user with {test: true} — pings only their own devices so
 //      the "Send test" button can prove the pipe end to end.
 //
@@ -131,26 +135,16 @@ Deno.serve(async (req) => {
 
   const [{ data: worker }, { data: roleRows }] = await Promise.all([
     admin.from("profiles").select("display_name, team_id").eq("id", user_id).maybeSingle(),
-    admin.from("user_roles").select("user_id, role").in("role", ["owner", "office_staff", "hr", "captain"]),
+    admin.from("user_roles").select("user_id, role").in("role", ["owner", "office_staff", "hr"]),
   ]);
 
-  const captainIds = (roleRows ?? []).filter((r) => r.role === "captain").map((r) => r.user_id);
-  let teamCaptains: string[] = [];
-  if (captainIds.length > 0 && worker?.team_id) {
-    const { data: capProfiles } = await admin
-      .from("profiles")
-      .select("id, team_id")
-      .in("id", captainIds);
-    teamCaptains = (capProfiles ?? [])
-      .filter((p) => p.team_id === worker.team_id)
-      .map((p) => p.id);
-  }
-  const targets = [
-    ...new Set([
-      ...(roleRows ?? []).filter((r) => r.role !== "captain").map((r) => r.user_id),
-      ...teamCaptains,
-    ]),
-  ].filter((id) => id !== user_id); // never notify the worker about their own flag
+  // HR owns the queue (owner ask 2026-12-17). Owners/Managers hear about it
+  // only when no HR account exists — the flags must never go silent, they
+  // block the payroll freeze.
+  const hrIds = (roleRows ?? []).filter((r) => r.role === "hr").map((r) => r.user_id);
+  const audience =
+    hrIds.length > 0 ? hrIds : (roleRows ?? []).map((r) => r.user_id);
+  const targets = [...new Set(audience)].filter((id) => id !== user_id); // never notify the worker about their own flag
 
   if (targets.length === 0) return json({ sent: 0, pruned: 0, failed: 0 });
 

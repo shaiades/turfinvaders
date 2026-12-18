@@ -857,8 +857,10 @@ export function TimesheetEditor({
 
   return (
     <div className="space-y-4">
-      {/* Flagged punches — approve here, Locate jumps to the editable row
-          below. Captains see their own van's queue; admins see everyone. */}
+      {/* Flagged punches — approve here (one tap or Approve all), Locate
+          jumps to the editable row below. HR/Admin surface only (owner ask
+          2026-12-17: Zuleyma owns time-clock approval; the queue left the
+          mentor Command dashboards). */}
       {!scope && (
         <TimeClockReviewQueue
           onLocate={(row) => {
