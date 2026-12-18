@@ -20,3 +20,6 @@ verify_jwt = false
 
 [functions.notify-money]
 verify_jwt = false
+
+[functions.respawn-weekly-reset]
+verify_jwt = false
