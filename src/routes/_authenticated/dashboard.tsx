@@ -50,6 +50,7 @@ import { AdminRespawn } from "@/components/CloseKombatRespawnTab";
 import { DayOffRequestCard } from "@/components/DayOffRequestCard";
 import { ObjectionReviewPanel } from "@/components/ObjectionReviewPanel";
 import { MentorOneOnOnes } from "@/components/MentorOneOnOnes";
+import { PeopleHub } from "@/components/PeopleHub";
 import { CoachTriggersCard } from "@/components/CoachTriggersCard";
 import { CaptainVanWarsCard } from "@/components/CaptainVanWarsCard";
 import { ShoutoutComposer } from "@/components/ShoutoutComposer";
@@ -329,10 +330,10 @@ function HrDashboard() {
   if (tab === "oneonones") {
     return (
       <div className="space-y-4 md:space-y-6">
-        <h1 className="font-display text-lg md:text-2xl text-foreground">WEEKLY 1-ON-1S</h1>
-        {/* Whole company, every van — rows open the rep's profile, where the
-            scorecard and coaching record sit (read-only for HR). */}
-        <MentorOneOnOnes teamId={null} />
+        <h1 className="font-display text-lg md:text-2xl text-foreground">PEOPLE</h1>
+        {/* The People hub (owner ask 2026-12-26): the Pulse feed of every
+            people event, then the weekly 1-on-1s readable inline. */}
+        <PeopleHub />
       </div>
     );
   }
@@ -435,7 +436,7 @@ function OwnerDashboard({ visibility }: { visibility: boolean }) {
         <div className="-mx-4 sm:mx-0 overflow-x-auto scrollbar-hide">
           <TabsList className="bg-surface flex w-max min-w-full flex-nowrap whitespace-nowrap px-4 sm:px-0">
             <TabsTrigger value="dispatch">Fleet Dispatch</TabsTrigger>
-            <TabsTrigger value="oneonones">1-on-1s</TabsTrigger>
+            <TabsTrigger value="oneonones">People</TabsTrigger>
             <TabsTrigger value="timesheets">Timesheets</TabsTrigger>
             <TabsTrigger value="payroll">Payroll</TabsTrigger>
             <TabsTrigger value="settings">Settings</TabsTrigger>
@@ -461,11 +462,12 @@ function OwnerDashboard({ visibility }: { visibility: boolean }) {
           <FleetDispatch />
         </TabsContent>
         <TabsContent value="oneonones" className="mt-0 space-y-4">
-          {/* The weekly 1-on-1 scorecards, whole company at a glance (owner
-              ask 2026-12-15): every van, who's filled their half, who's
-              signed off. Rows open the rep's profile, where the full card
-              sits at the top — managers can fill the mentor half there. */}
-          <MentorOneOnOnes teamId={null} />
+          {/* People (owner ask 2026-12-26, was "1-on-1s"): the Pulse feed —
+              every 1-on-1 sign-off, write-up, hire/offboard, absence and
+              coaching note — then the weekly 1-on-1 list with the full card
+              readable inline. The mentor half is still edited on the rep's
+              profile. */}
+          <PeopleHub />
         </TabsContent>
         <TabsContent value="timesheets" className="mt-0 space-y-4 md:space-y-6">
           {/* Attendance (owner audit 2026-12-18): clock-scored, whole company. */}

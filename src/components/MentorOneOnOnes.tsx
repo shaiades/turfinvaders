@@ -1,11 +1,19 @@
 import { useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { ChevronLeft, ChevronRight, PenLine } from "lucide-react";
+import { Check, ChevronDown, ChevronLeft, ChevronRight, PenLine, X } from "lucide-react";
 import { ArcadePanel, TeamBadge } from "@/components/arcade";
 import { useDispatchRoster, useDispatchVans } from "@/hooks/useFleetRoster";
 import { useVanScorecards } from "@/hooks/useScorecard";
 import { addDaysISO, dateFromISO, laWeekStartISO } from "@/lib/dates";
-import { repHalfTouched, verdictDef, type ScorecardRow } from "@/lib/scorecard";
+import {
+  NEXT_STEPS,
+  SCORECARD_MUSTS,
+  SCORECARD_NUMBERS,
+  repHalfTouched,
+  verdictDef,
+  type ScorecardRow,
+} from "@/lib/scorecard";
+import { cn } from "@/lib/utils";
 
 /**
  * The weekly 1-on-1 tracker (owner asks 2026-12-15): one row per CD Rep
@@ -15,12 +23,21 @@ import { repHalfTouched, verdictDef, type ScorecardRow } from "@/lib/scorecard";
  *
  * teamId set  — a mentor's own van, flat list (captain dashboard).
  * teamId null — the whole company grouped by van (owner/office 1-on-1s tab).
+ * expandable  — rows open the full card inline (People hub, owner ask
+ *               2026-12-26: read every 1-on-1 without a click-through).
  * RLS scopes the card reads server-side either way; the roster filter here is
  * presentation only.
  */
-export function MentorOneOnOnes({ teamId }: { teamId: string | null }) {
+export function MentorOneOnOnes({
+  teamId,
+  expandable = false,
+}: {
+  teamId: string | null;
+  expandable?: boolean;
+}) {
   const currentWeek = laWeekStartISO();
   const [weekStartISO, setWeekStartISO] = useState(currentWeek);
+  const [openIds, setOpenIds] = useState<ReadonlySet<string>>(new Set());
   const allVans = teamId === null;
 
   const roster = useDispatchRoster();
@@ -133,20 +150,53 @@ export function MentorOneOnOnes({ teamId }: { teamId: string | null }) {
               <ul className="space-y-1.5">
                 {g.members.map((m) => {
                   const row = cardByRep.get(m.id) ?? null;
+                  if (!expandable) {
+                    return (
+                      <li key={m.id}>
+                        <Link
+                          to="/canvassers/$canvasserId"
+                          params={{ canvasserId: m.id }}
+                          className="flex items-center gap-3 min-h-11 rounded-md border border-border/60 px-3 py-2 hover:border-neon/50 transition-colors"
+                        >
+                          <span className="flex-1 min-w-0 truncate text-sm text-foreground">
+                            {m.name}
+                          </span>
+                          <RepHalfChip row={row} />
+                          <MentorChip row={row} />
+                          <ChevronRight className="w-4 h-4 shrink-0 text-muted-foreground" />
+                        </Link>
+                      </li>
+                    );
+                  }
+                  const open = openIds.has(m.id);
                   return (
-                    <li key={m.id}>
-                      <Link
-                        to="/canvassers/$canvasserId"
-                        params={{ canvasserId: m.id }}
-                        className="flex items-center gap-3 min-h-11 rounded-md border border-border/60 px-3 py-2 hover:border-neon/50 transition-colors"
+                    <li key={m.id} className="rounded-md border border-border/60">
+                      <button
+                        type="button"
+                        aria-expanded={open}
+                        onClick={() =>
+                          setOpenIds((prev) => {
+                            const next = new Set(prev);
+                            if (next.has(m.id)) next.delete(m.id);
+                            else next.add(m.id);
+                            return next;
+                          })
+                        }
+                        className="flex w-full items-center gap-3 min-h-11 px-3 py-2 text-left hover:bg-surface-elevated transition-colors"
                       >
                         <span className="flex-1 min-w-0 truncate text-sm text-foreground">
                           {m.name}
                         </span>
                         <RepHalfChip row={row} />
                         <MentorChip row={row} />
-                        <ChevronRight className="w-4 h-4 shrink-0 text-muted-foreground" />
-                      </Link>
+                        <ChevronDown
+                          className={cn(
+                            "w-4 h-4 shrink-0 text-muted-foreground transition-transform",
+                            open && "rotate-180",
+                          )}
+                        />
+                      </button>
+                      {open && <ScorecardInline row={row} canvasserId={m.id} />}
                     </li>
                   );
                 })}
@@ -199,4 +249,139 @@ function MentorChip({ row }: { row: ScorecardRow | null }) {
 function fmtWeek(weekStartISO: string): string {
   const d = dateFromISO(weekStartISO);
   return `Wk of ${d.toLocaleDateString("en-US", { month: "short", day: "numeric" })}`;
+}
+
+/* ── Inline card reader (People hub) ─────────────────────────────────── */
+
+const fmtSigned = (iso: string | null) =>
+  iso
+    ? new Date(iso).toLocaleDateString("en-US", {
+        timeZone: "America/Los_Angeles",
+        month: "short",
+        day: "numeric",
+      })
+    : null;
+
+/** The whole week's card, read-only — both halves exactly as saved. Editing
+ *  still lives on the rep's profile (mentor half) and Mission (rep half). */
+function ScorecardInline({ row, canvasserId }: { row: ScorecardRow | null; canvasserId: string }) {
+  const openLink = (
+    <Link
+      to="/canvassers/$canvasserId"
+      params={{ canvasserId }}
+      className="inline-flex items-center gap-1 min-h-11 md:min-h-0 font-display text-[10px] uppercase tracking-widest text-neon hover:underline"
+    >
+      Open profile <ChevronRight className="w-3.5 h-3.5" />
+    </Link>
+  );
+
+  if (!row) {
+    return (
+      <div className="border-t border-border/60 px-3 py-3 space-y-2">
+        <p className="text-sm text-muted-foreground">No card started this week.</p>
+        {openLink}
+      </div>
+    );
+  }
+
+  const v = verdictDef(row.verdict);
+  const numbers = [
+    { ...SCORECARD_NUMBERS[0], value: row.rep_confirmed_leads },
+    { ...SCORECARD_NUMBERS[1], value: row.rep_sits },
+    {
+      ...SCORECARD_NUMBERS[2],
+      value: row.rep_sit_rate !== null ? `${row.rep_sit_rate}%` : null,
+    },
+  ];
+  const notes = [
+    { label: "Win", text: row.rep_win },
+    { label: "Blocker", text: row.rep_blocker },
+    { label: "This week's fix", text: row.rep_fix },
+    { label: "How the mentor helps", text: row.mentor_help },
+  ].filter((n) => !!n.text);
+
+  return (
+    <div className="border-t border-border/60 px-3 py-3 space-y-3">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+        {/* Numbers + musts — the rep's half. */}
+        <div className="space-y-3 min-w-0">
+          <div className="grid grid-cols-3 gap-2">
+            {numbers.map((n) => (
+              <div key={n.id} className="rounded-md border border-border/60 px-2 py-1.5">
+                <div className="text-[9px] font-display uppercase tracking-widest text-muted-foreground truncate">
+                  {n.label}
+                </div>
+                <div className="text-sm font-mono text-foreground">{n.value ?? "—"}</div>
+                <div className="text-[9px] text-muted-foreground">{n.target}</div>
+              </div>
+            ))}
+          </div>
+          <ul className="space-y-1">
+            {SCORECARD_MUSTS.map((must) => {
+              const done = row.rep_musts?.[must.id] === true;
+              return (
+                <li key={must.id} className="flex items-start gap-2 text-xs">
+                  {done ? (
+                    <Check className="w-3.5 h-3.5 shrink-0 mt-0.5 text-victory" />
+                  ) : (
+                    <X className="w-3.5 h-3.5 shrink-0 mt-0.5 text-muted-foreground" />
+                  )}
+                  <span className={done ? "text-foreground" : "text-muted-foreground"}>
+                    {must.label}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+
+        {/* Words + the mentor's call. */}
+        <div className="space-y-2 min-w-0">
+          {notes.length === 0 ? (
+            <p className="text-xs text-muted-foreground">No written answers yet.</p>
+          ) : (
+            notes.map((n) => (
+              <div key={n.label}>
+                <div className="text-[9px] font-display uppercase tracking-widest text-muted-foreground">
+                  {n.label}
+                </div>
+                <p className="text-sm text-foreground whitespace-pre-wrap">{n.text}</p>
+              </div>
+            ))
+          )}
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            {v && (
+              <span
+                className={`inline-flex items-center gap-1.5 text-[9px] font-display uppercase tracking-widest px-1.5 py-0.5 rounded border ${v.tone}`}
+              >
+                <span className={`w-2 h-2 rounded-full ${v.dot}`} />
+                {v.label}
+              </span>
+            )}
+            {row.next_step && (
+              <span className="text-[9px] font-display uppercase tracking-widest px-1.5 py-0.5 rounded border border-border text-muted-foreground">
+                {NEXT_STEPS.find((s) => s.id === row.next_step)?.label ?? row.next_step}
+              </span>
+            )}
+            {row.last_fix_done !== null && (
+              <span className="text-[9px] font-display uppercase tracking-widest px-1.5 py-0.5 rounded border border-border text-muted-foreground">
+                Last fix {row.last_fix_done ? "done ✓" : "not done"}
+              </span>
+            )}
+          </div>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-border/40">
+        <span className="text-[10px] text-muted-foreground">
+          {row.rep_signed_at ? `Rep signed ${fmtSigned(row.rep_signed_at)}` : "Rep not signed"}
+          {" · "}
+          {row.mentor_signed_at
+            ? `Mentor signed ${fmtSigned(row.mentor_signed_at)}`
+            : "Mentor not signed"}
+        </span>
+        {openLink}
+      </div>
+    </div>
+  );
 }
