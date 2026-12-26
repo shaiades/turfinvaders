@@ -124,7 +124,6 @@ export const NAME_KEYS = [
   ["live_daily_action"],
   ["daily_wrap"],
   ["fleet_status"],
-  ["raw_daily_logs"],
   ["monthly-volume-bonus"],
 ];
 

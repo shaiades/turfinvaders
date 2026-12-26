@@ -3,16 +3,6 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRealtimeInvalidate } from "@/hooks/useRealtimeInvalidate";
 import { useServerFn } from "@tanstack/react-start";
 import { supabase } from "@/integrations/supabase/client";
-import {
-  ArcadePanel,
-  MobileCardList,
-  MobileCard,
-  MobileCardHeader,
-  MobileStatGrid,
-  MobileStat,
-  metricText,
-} from "@/components/arcade";
-import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -35,16 +25,10 @@ import { upsertManualWeekly } from "@/lib/fleet.functions";
 import { getClockPresence } from "@/lib/dispatch.functions";
 import { toast } from "sonner";
 import { Plus } from "lucide-react";
-import { useOfficeFilter } from "@/components/OfficeFilterContext";
 import { laTodayISO, laWeekStartISO, weekStartOfISO } from "@/lib/dates";
-import { fetchConfirmedByCanvasserDay } from "@/hooks/useSelfMetrics";
 
 /* ============ Helpers ============ */
 /* All day/week/month buckets are America/Los_Angeles (midnight PT resets). */
-
-/* Numeric grid cells share one recipe per table so dim-at-zero coloring
- * (metricText) composes without blowing past the print width. */
-const dailyCell = "px-3 py-1.5 text-right font-mono";
 
 /* ============ Main ============ */
 
@@ -62,7 +46,6 @@ export function ExecutiveSection() {
     <div className="space-y-6">
       <ManualEntryBar />
       <LiveDailyAction />
-      <RawDataTable />
     </div>
   );
 }
@@ -241,7 +224,6 @@ function ManualEntryBar() {
     onSuccess: () => {
       toast.success("Saved · Paycheck engine updated");
       qc.invalidateQueries({ queryKey: ["fleet_status"] });
-      qc.invalidateQueries({ queryKey: ["raw_daily_logs"] });
       setOpen(false);
       setLeads("0");
       setSits("0");
@@ -336,153 +318,3 @@ function ManualEntryBar() {
   );
 }
 
-/* ============ Raw Data Table ============ */
-
-function RawDataTable() {
-  const q = useQuery({
-    queryKey: ["raw_daily_logs"],
-    queryFn: async () => {
-      const [logsR, profilesR] = await Promise.all([
-        supabase
-          .from("daily_logs")
-          .select(
-            "id, canvasser_id, team_id, log_date, demos_sits, sales, no_demo, one_legs, future_leads, unmarked, people_talked_to, leads_called_in",
-          )
-          .order("log_date", { ascending: false })
-          .limit(500),
-        supabase.from("profiles").select("id, display_name, office_location"),
-      ]);
-      if (logsR.error) throw logsR.error;
-      if (profilesR.error) throw profilesR.error;
-      const nameById = new Map(
-        (profilesR.data ?? []).map((p) => [p.id, p.display_name ?? "Unknown"]),
-      );
-      const locById = new Map(
-        (profilesR.data ?? []).map((p) => [
-          p.id,
-          (p as { office_location?: string | null }).office_location ?? null,
-        ]),
-      );
-      const logRows = logsR.data ?? [];
-      // Confirmed column comes from daily_metrics — daily_logs.confirmed_leads
-      // is a dead column nothing writes (this table showed 0 forever). Fetch
-      // the same window the 500 log rows cover and join per canvasser-day.
-      const oldest = logRows.length ? logRows[logRows.length - 1].log_date : laTodayISO();
-      const confirmedByDay = new Map<string, number>();
-      for (const mRow of await fetchConfirmedByCanvasserDay({ sinceISO: oldest })) {
-        const key = `${mRow.canvasser_id}|${mRow.metric_date}`;
-        confirmedByDay.set(key, (confirmedByDay.get(key) ?? 0) + (mRow.leads_confirmed ?? 0));
-      }
-      return logRows.map((r) => ({
-        ...r,
-        confirmed_leads: confirmedByDay.get(`${r.canvasser_id}|${r.log_date}`) ?? 0,
-        name: nameById.get(r.canvasser_id) ?? r.canvasser_id.slice(0, 8),
-        office_location: locById.get(r.canvasser_id) ?? null,
-      }));
-    },
-  });
-
-  const { matches } = useOfficeFilter();
-  const visible = (q.data ?? []).filter((r) => matches(r.office_location));
-
-  return (
-    <ArcadePanel
-      title={`All Database Records · daily_logs (${visible.length}${visible.length !== (q.data?.length ?? 0) ? ` of ${q.data?.length ?? 0}` : ""})`}
-      action={
-        <span className="text-[10px] font-display uppercase tracking-widest text-muted-foreground">
-          Raw · Newest First
-        </span>
-      }
-    >
-      {q.isLoading ? (
-        <div className="text-sm text-muted-foreground">Loading…</div>
-      ) : visible.length === 0 ? (
-        <div className="text-sm text-destructive font-medium">
-          ⚠ No rows match the current Office filter.
-        </div>
-      ) : (
-        <>
-          <MobileCardList>
-            {visible.map((r) => (
-              <MobileCard key={r.id}>
-                <MobileCardHeader
-                  left={r.name}
-                  right={
-                    <span className="text-muted-foreground font-mono text-xs">{r.log_date}</span>
-                  }
-                />
-                <MobileStatGrid cols={4}>
-                  <MobileStat label="Sits" value={r.demos_sits} lit="text-foreground" />
-                  <MobileStat label="Sales" value={r.sales} lit="text-victory" />
-                  <MobileStat label="Confirmed" value={r.confirmed_leads} lit="text-foreground" />
-                  <MobileStat label="No Demo" value={r.no_demo} lit="text-foreground" />
-                  <MobileStat label="One Legs" value={r.one_legs} lit="text-foreground" />
-                  <MobileStat label="Future" value={r.future_leads} lit="text-foreground" />
-                  <MobileStat label="Talked" value={r.people_talked_to} lit="text-foreground" />
-                  <MobileStat label="Called In" value={r.leads_called_in} lit="text-foreground" />
-                </MobileStatGrid>
-              </MobileCard>
-            ))}
-          </MobileCardList>
-          <div className="hidden md:block overflow-x-auto -mx-4 sm:mx-0">
-            <table className="w-full text-xs">
-              <thead>
-                <tr className="text-left text-[10px] font-display uppercase tracking-widest text-muted-foreground">
-                  <th className="px-3 py-2">Date</th>
-                  <th className="px-3 py-2">CD Rep</th>
-                  <th className="px-3 py-2 text-right">Sits</th>
-                  <th className="px-3 py-2 text-right">Sales</th>
-                  <th className="px-3 py-2 text-right">No Demo</th>
-                  <th className="px-3 py-2 text-right">One Legs</th>
-                  <th className="px-3 py-2 text-right">Future</th>
-                  <th className="px-3 py-2 text-right">Talked</th>
-                  <th className="px-3 py-2 text-right">Called In</th>
-                  <th className="px-3 py-2 text-right">Confirmed</th>
-                </tr>
-              </thead>
-              <tbody>
-                {visible.map((r) => (
-                  <tr
-                    key={r.id}
-                    className="border-t border-border transition-colors duration-200 hover:bg-surface-elevated"
-                  >
-                    <td className="px-3 py-1.5 font-mono">{r.log_date}</td>
-                    <td className="px-3 py-1.5">{r.name}</td>
-                    <td className={cn(dailyCell, metricText(r.demos_sits, "text-foreground"))}>
-                      {r.demos_sits}
-                    </td>
-                    <td className={cn(dailyCell, metricText(r.sales, "text-victory"))}>
-                      {r.sales}
-                    </td>
-                    <td className={cn(dailyCell, metricText(r.no_demo, "text-foreground"))}>
-                      {r.no_demo}
-                    </td>
-                    <td className={cn(dailyCell, metricText(r.one_legs, "text-foreground"))}>
-                      {r.one_legs}
-                    </td>
-                    <td className={cn(dailyCell, metricText(r.future_leads, "text-foreground"))}>
-                      {r.future_leads}
-                    </td>
-                    <td
-                      className={cn(dailyCell, metricText(r.people_talked_to, "text-foreground"))}
-                    >
-                      {r.people_talked_to}
-                    </td>
-                    <td className={cn(dailyCell, metricText(r.leads_called_in, "text-foreground"))}>
-                      {r.leads_called_in}
-                    </td>
-                    <td className={cn(dailyCell, metricText(r.confirmed_leads, "text-foreground"))}>
-                      {r.confirmed_leads}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </>
-      )}
-    </ArcadePanel>
-  );
-}
-
-/* ============ 1. Live Fleet Status (Day/Week/Month) ============ */
