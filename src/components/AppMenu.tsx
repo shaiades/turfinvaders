@@ -13,7 +13,6 @@ import { useAuth } from "@/hooks/useAuth";
 import { ROLE_LABEL } from "@/lib/role-policy";
 import {
   CalendarDays,
-  Eye,
   FileSpreadsheet,
   GraduationCap,
   Radar,
@@ -129,19 +128,8 @@ export function AppMenu({
                 </span>
               </Link>
             )}
-            {/* OWNER ONLY — not the admin tier: God Mode leads with
-                collections money (owner decision 2026-09-30). */}
-            {isOwner && (
-              <Link to="/god-mode" onClick={() => onOpenChange(false)} className={itemCls}>
-                <Eye className="w-4 h-4 shrink-0" />
-                <span className="flex-1">
-                  God Mode
-                  <span className="block normal-case font-sans tracking-normal text-[11px] text-muted-foreground mt-0.5">
-                    The whole business on one screen — money, Kombat, marketing, crew
-                  </span>
-                </span>
-              </Link>
-            )}
+            {/* God Mode left the menu 2026-12-26: it lives on Command as
+                the owner-only Pulse tab (one cockpit). */}
             {/* OWNER ONLY — not the admin tier. Purpose material is personal;
                 office staff never see it (owner decision 2026-09-23). */}
             {isOwner && (

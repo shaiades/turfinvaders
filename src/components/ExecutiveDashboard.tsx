@@ -35,24 +35,13 @@ import { laTodayISO, laWeekStartISO, weekStartOfISO } from "@/lib/dates";
 // Slimmed 2026-07-22: Payroll lives only in the Payroll tab, fleet status in
 // the Fleet tab, CSV import in the header dialog, and DatabaseCleanup on the
 // Manage Players screen — the Executive tab no longer restated them.
-// Merged 2026-08-04: the Executive tab itself is gone; these panels now render
-// inside Fleet Dispatch, under ITS OfficeFilterProvider — no provider or
-// office toggle of their own.
-export function ExecutiveSection() {
-  // Weekly Results + its week selector removed 2026-08-14 (owner request):
-  // the Fleet Dispatch board above already shows the current week, and past
-  // weeks' pay lives in the Payroll tab.
-  return (
-    <div className="space-y-6">
-      <ManualEntryBar />
-      <LiveDailyAction />
-    </div>
-  );
-}
+// Split 2026-12-26 (cockpit overhaul): Live Daily Action stays on the
+// dispatch board (daily driver); Manual Entry moved to Command → Settings
+// with the rest of the data tools.
 
 /* ============ Live Daily Action (Today) ============ */
 
-function LiveDailyAction() {
+export function LiveDailyAction() {
   const today = useMemo(() => laTodayISO(), []);
 
   const q = useQuery({
@@ -187,7 +176,7 @@ function LiveDailyAction() {
 
 /* ============ Manual Entry ============ */
 
-function ManualEntryBar() {
+export function ManualEntryBar() {
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   const [canvasserId, setCanvasserId] = useState<string>("");

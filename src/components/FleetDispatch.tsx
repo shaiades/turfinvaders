@@ -84,7 +84,7 @@ import { AddPlayerDialog } from "@/components/AddPlayerDialog";
 import { RenameCanvasserDialog, type NameGroupRef } from "@/components/RenameCanvasserDialog";
 import { MergeCanvasserDialog } from "@/components/MergeCanvasserDialog";
 import { useMoveAgents, useArchiveAgents, useSetVanLock } from "@/hooks/useRosterActions";
-import { ExecutiveSection } from "@/components/ExecutiveDashboard";
+import { LiveDailyAction } from "@/components/ExecutiveDashboard";
 import {
   useDispatchRoster,
   useDispatchVans,
@@ -1359,8 +1359,8 @@ function FleetDispatchInner({
         </div>
       )}
 
-      {!readOnly && <WebhookUrlBanner />}
-      {!readOnly && <MondayTokenCard />}
+      {/* Webhook + Monday token cards moved to Command → Settings
+          (cockpit overhaul 2026-12-26) — set-once config, not daily ops. */}
 
       <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
         <TotalTile label="Submitted" value={totals.sub} accent="neon" />
@@ -1464,11 +1464,10 @@ function FleetDispatchInner({
         />
       )}
 
-      {/* Former Executive Dashboard tab (merged 2026-08-04): Results Week +
-          Manual Entry + Weekly Results (Pay) + Live Daily Action + raw
-          daily_logs — shares this board's office filter. Managers only;
-          the read-only leaderboard copy shows just the fleet board. */}
-      {!readOnly && <ExecutiveSection />}
+      {/* Live Daily Action + the Donut List (Manual Entry moved to Command →
+          Settings, 2026-12-26) — shares this board's office filter. Managers
+          only; the read-only leaderboard copy shows just the fleet board. */}
+      {!readOnly && <LiveDailyAction />}
 
       {canManage && (
         <div className="space-y-4">
@@ -2656,7 +2655,8 @@ function metricClass(value: number, color: keyof typeof metricColorClass) {
   return value > 0 ? metricColorClass[color] : "text-muted-foreground/40";
 }
 
-function WebhookUrlBanner() {
+/** Set-once Monday webhook URL — lives on Command → Settings (2026-12-26). */
+export function WebhookUrlBanner() {
   const [copied, setCopied] = useState(false);
   // Direct backend Edge Function URL — bypasses the frontend entirely so
   // Monday.com receives a naked JSON challenge response, not HTML.
@@ -2706,7 +2706,8 @@ function WebhookUrlBanner() {
   );
 }
 
-function MondayTokenCard() {
+/** Set-once Monday API token — lives on Command → Settings (2026-12-26). */
+export function MondayTokenCard() {
   const qc = useQueryClient();
   const [value, setValue] = useState("");
   const [reveal, setReveal] = useState(false);
