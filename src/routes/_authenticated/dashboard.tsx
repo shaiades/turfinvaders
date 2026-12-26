@@ -100,9 +100,10 @@ export const Route = createFileRoute("/_authenticated/dashboard")({
   validateSearch: (
     s: Record<string, unknown>,
   ): { tab: DashboardTab; week?: string; person?: string; month?: string } => {
-    // Legacy bookmarks: the old Fleet tab AND the old Executive Dashboard tab
-    // both merged into Fleet Dispatch (2026-08-04).
-    const t = s.tab === "fleet" || s.tab === "executive" ? "dispatch" : s.tab;
+    // The old "fleet"/"executive" aliases (merged 2026-08-04) are gone
+    // (2026-12-26): an unknown tab already falls through to "dispatch"
+    // below, so old bookmarks land exactly where the aliases sent them.
+    const t = s.tab;
     // Timesheets deep link (payroll ledger → "timesheets"): open on a week
     // and/or a person's name filter. One-shot — tab switches drop them.
     const week =
