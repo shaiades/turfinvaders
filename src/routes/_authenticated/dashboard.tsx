@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { createFileRoute, Link, Navigate } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
@@ -25,7 +25,8 @@ import { ActiveJobsCommand } from "@/components/ActiveJobsCommand";
 import { HistoricalImporter } from "@/components/HistoricalImporter";
 import { PayrollLedger } from "@/components/PayrollLedger";
 import { TimesheetEditor } from "@/components/TimesheetEditor";
-import { FleetDispatch } from "@/components/FleetDispatch";
+import { FleetDispatch, WebhookUrlBanner, MondayTokenCard } from "@/components/FleetDispatch";
+import { ManualEntryBar } from "@/components/ExecutiveDashboard";
 import { StillInHouseQueue } from "@/components/StillInHouseQueue";
 import { WeeklyScheduleSettings } from "@/components/WeeklyScheduleSettings";
 import { CompanySettingsPanel } from "@/components/CompanySettingsPanel";
@@ -66,12 +67,22 @@ import { formatCurrency } from "@/lib/utils";
 import { isLeadSourceName } from "@/lib/lead-sources";
 import { Zap, Truck, FileSpreadsheet, UserPlus } from "lucide-react";
 
+// God Mode is 3.6k lines of owner-only business cockpit — lazy so every
+// other role's dashboard chunk never carries it (folded in 2026-12-26).
+const GodModeLazy = lazy(() =>
+  import("@/components/GodMode").then((m) => ({ default: m.GodMode })),
+);
+
 // The one ?tab= param serves both audiences: leadership tabs on the left,
 // canvasser Mission tabs on the right. validateSearch is role-blind — each
 // role's view coerces foreign values into its own set (OwnerDashboard →
 // "dispatch", CanvasserMission → "log") so shadcn Tabs never gets a value
 // with no matching trigger.
-const OWNER_TABS = ["dispatch", "oneonones", "timesheets", "payroll", "settings"] as const;
+// "pulse" is the folded-in God Mode (cockpit overhaul 2026-12-26) — the tab
+// renders for OWNERS ONLY (never office_staff: it leads with collections
+// money, the 2026-09-30 decision), so OwnerDashboard coerces it away for
+// the admin tier below.
+const OWNER_TABS = ["dispatch", "oneonones", "pulse", "timesheets", "payroll", "settings"] as const;
 type OwnerTab = (typeof OWNER_TABS)[number];
 // The mentor's Command tabs (owner ask 2026-12-18). "board" not "dispatch":
 // the logo link carries ?tab=dispatch, which must keep coercing mentors to
@@ -88,7 +99,7 @@ export const Route = createFileRoute("/_authenticated/dashboard")({
   head: () => ({ meta: [{ title: "Dashboard — Turf Invaders" }] }),
   validateSearch: (
     s: Record<string, unknown>,
-  ): { tab: DashboardTab; week?: string; person?: string } => {
+  ): { tab: DashboardTab; week?: string; person?: string; month?: string } => {
     // Legacy bookmarks: the old Fleet tab AND the old Executive Dashboard tab
     // both merged into Fleet Dispatch (2026-08-04).
     const t = s.tab === "fleet" || s.tab === "executive" ? "dispatch" : s.tab;
@@ -98,10 +109,15 @@ export const Route = createFileRoute("/_authenticated/dashboard")({
       typeof s.week === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s.week) ? s.week : undefined;
     const person =
       typeof s.person === "string" && s.person.trim() ? s.person.slice(0, 80) : undefined;
+    // Pulse month (?month=YYYY-MM-01) — the /god-mode shareable-month param,
+    // carried over when the page folded into this tab (2026-12-26).
+    const month =
+      typeof s.month === "string" && /^\d{4}-\d{2}-01$/.test(s.month) ? s.month : undefined;
     return {
       tab: isOwnerTab(t) || isCanvasserTab(t) || isCaptainTab(t) ? t : "dispatch",
       ...(week ? { week } : {}),
       ...(person ? { person } : {}),
+      ...(month ? { month } : {}),
     };
   },
   component: Dashboard,
@@ -368,19 +384,25 @@ function HrDashboard() {
 
 /* ============ OWNER ============ */
 function OwnerDashboard({ visibility }: { visibility: boolean }) {
-  const [importOpen, setImportOpen] = useState(false);
   const [arenaOpen, setArenaOpen] = useState(false);
-  const { tab: rawTab, week, person } = Route.useSearch();
+  const [importOpen, setImportOpen] = useState(false);
+  const { tab: rawTab, week, person, month } = Route.useSearch();
   const navigate = Route.useNavigate();
+  // Pulse (God Mode) is owner-only — never office_staff (collections money,
+  // 2026-09-30). realRole so View As can't flip the gate.
+  const { realRole } = useAuth();
+  const pulseAllowed = realRole === "owner";
   // Canvasser deep links (?tab=plan|log|stats) land on Fleet Dispatch here.
-  const tab: OwnerTab = isOwnerTab(rawTab) ? rawTab : "dispatch";
+  const tab: OwnerTab =
+    isOwnerTab(rawTab) && (rawTab !== "pulse" || pulseAllowed) ? rawTab : "dispatch";
   // ...and normalize the stranded value out of the URL — the Command/Fleet
   // nav items match on search ({tab:"dispatch"}), so a lingering ?tab=plan
   // (e.g. leadership following a /playbook link) would leave the top nav
   // with nothing highlighted.
   useEffect(() => {
-    if (!isOwnerTab(rawTab)) navigate({ search: { tab: "dispatch" }, replace: true });
-  }, [rawTab, navigate]);
+    if (!isOwnerTab(rawTab) || (rawTab === "pulse" && !pulseAllowed))
+      navigate({ search: { tab: "dispatch" }, replace: true });
+  }, [rawTab, pulseAllowed, navigate]);
 
   return (
     <div className="space-y-4 md:space-y-6">
@@ -391,6 +413,8 @@ function OwnerDashboard({ visibility }: { visibility: boolean }) {
         </div>
         {/* One toolbar row (owner ask 2026-12-18, "Apple-simple"): the
             broadcast tools used to float on a second row above the tabs. */}
+        {/* Broadcast tools only — Import CSV moved to Settings with the
+            rest of the data tools (cockpit overhaul 2026-12-26). */}
         <div className="flex flex-wrap items-center justify-end gap-2">
           <button
             type="button"
@@ -401,29 +425,6 @@ function OwnerDashboard({ visibility }: { visibility: boolean }) {
           </button>
           <ShoutoutComposer />
           <BountyComposer />
-          <Dialog open={importOpen} onOpenChange={setImportOpen}>
-            <DialogTrigger asChild>
-              <Button
-                size="sm"
-                variant="outline"
-                className="hidden md:inline-flex font-display text-[10px] tracking-widest uppercase shrink-0"
-              >
-                <FileSpreadsheet className="w-3.5 h-3.5 mr-2" />
-                Import CSV
-              </Button>
-            </DialogTrigger>
-            <DialogContent className="max-w-3xl">
-              <DialogHeader>
-                <DialogTitle className="font-display uppercase tracking-widest text-sm">
-                  Import Monday.com CSV
-                </DialogTitle>
-                <DialogDescription>
-                  Auto-detects BO/OL/RS/PM/Sale outcomes and pipes totals into the Paycheck Engine.
-                </DialogDescription>
-              </DialogHeader>
-              <HistoricalImporter onImported={() => setImportOpen(false)} />
-            </DialogContent>
-          </Dialog>
         </div>
       </div>
       {arenaOpen && <ArenaMode onExit={() => setArenaOpen(false)} />}
@@ -437,6 +438,7 @@ function OwnerDashboard({ visibility }: { visibility: boolean }) {
           <TabsList className="bg-surface flex w-max min-w-full flex-nowrap whitespace-nowrap px-4 sm:px-0">
             <TabsTrigger value="dispatch">Fleet Dispatch</TabsTrigger>
             <TabsTrigger value="oneonones">People</TabsTrigger>
+            {pulseAllowed && <TabsTrigger value="pulse">Pulse</TabsTrigger>}
             <TabsTrigger value="timesheets">Timesheets</TabsTrigger>
             <TabsTrigger value="payroll">Payroll</TabsTrigger>
             <TabsTrigger value="settings">Settings</TabsTrigger>
@@ -469,6 +471,23 @@ function OwnerDashboard({ visibility }: { visibility: boolean }) {
               profile. */}
           <PeopleHub />
         </TabsContent>
+        {pulseAllowed && (
+          <TabsContent value="pulse" className="mt-0">
+            {/* God Mode, folded in (2026-12-26) — the whole business on one
+                tab. Lazy: 3.6k lines nobody else's dashboard should pay for.
+                ?month keeps the shareable-month deep link /god-mode had. */}
+            <Suspense
+              fallback={<div className="text-sm text-muted-foreground">Loading Pulse…</div>}
+            >
+              <GodModeLazy
+                monthParam={month ?? null}
+                setMonthParam={(m) =>
+                  navigate({ search: { tab: "pulse", month: m }, replace: true })
+                }
+              />
+            </Suspense>
+          </TabsContent>
+        )}
         <TabsContent value="timesheets" className="mt-0 space-y-4 md:space-y-6">
           {/* Attendance (owner audit 2026-12-18): clock-scored, whole company. */}
           <AttendanceBoard teamId={null} canEdit />
@@ -496,6 +515,45 @@ function OwnerDashboard({ visibility }: { visibility: boolean }) {
           </ArcadeCard>
           <WeeklyScheduleSettings />
           <CompanySettingsPanel />
+          {/* Integrations & data tools (cockpit overhaul 2026-12-26) — the
+              set-once Monday config and the rare manual-data paths, out of
+              the daily dispatch board. */}
+          <div className="space-y-4">
+            <h2 className="font-display text-sm uppercase tracking-widest text-foreground">
+              Integrations &amp; Data
+            </h2>
+            <WebhookUrlBanner />
+            <MondayTokenCard />
+            <div className="flex flex-col sm:flex-row gap-3">
+              <div className="flex-1 min-w-0">
+                <ManualEntryBar />
+              </div>
+              <Dialog open={importOpen} onOpenChange={setImportOpen}>
+                <DialogTrigger asChild>
+                  <Button
+                    size="lg"
+                    variant="outline"
+                    className="w-full sm:w-auto h-12 md:h-14 font-display text-sm uppercase tracking-widest"
+                  >
+                    <FileSpreadsheet className="w-4 h-4 mr-2" />
+                    Import CSV
+                  </Button>
+                </DialogTrigger>
+                <DialogContent className="max-w-3xl">
+                  <DialogHeader>
+                    <DialogTitle className="font-display uppercase tracking-widest text-sm">
+                      Import Monday.com CSV
+                    </DialogTitle>
+                    <DialogDescription>
+                      Auto-detects BO/OL/RS/PM/Sale outcomes and pipes totals into the Paycheck
+                      Engine.
+                    </DialogDescription>
+                  </DialogHeader>
+                  <HistoricalImporter onImported={() => setImportOpen(false)} />
+                </DialogContent>
+              </Dialog>
+            </div>
+          </div>
           {/* Arcade Score v2 — the canvasser points economy, live-tunable
               (engagement audit 2026-11-03). The switch is the master flag.
               Last: the most specialized panel, touched the least. */}
