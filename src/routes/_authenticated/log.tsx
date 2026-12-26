@@ -1,11 +1,14 @@
 import { createFileRoute, Navigate } from "@tanstack/react-router";
-import { isAdminRole } from "@/lib/roles";
+import { isAdminRole, requireRoleBeforeLoad, MANAGER_ROLES } from "@/lib/roles";
 import { laTodayISO } from "@/lib/dates";
 import { useAuth } from "@/hooks/useAuth";
 import { DailyLogPanel } from "@/components/DailyLogPanel";
 
 export const Route = createFileRoute("/_authenticated/log")({
   head: () => ({ meta: [{ title: "Daily Log — Turf Invaders" }] }),
+  // Field + managers only (fence audit 2026-12-26) — this page writes
+  // daily_logs; HR/bookkeeper have no business logging doors.
+  beforeLoad: requireRoleBeforeLoad([...MANAGER_ROLES, "canvasser"]),
   component: LogPage,
 });
 

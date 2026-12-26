@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
-import { isManagerRole } from "@/lib/roles";
+import { isManagerRole, requireRoleBeforeLoad, MANAGER_ROLES } from "@/lib/roles";
 import { useGeoWatch } from "@/hooks/useFieldPins";
 import { useRealtimeInvalidate } from "@/hooks/useRealtimeInvalidate";
 import { assigneeColor } from "@/lib/assignee-colors";
@@ -41,6 +41,9 @@ import { Crosshair, History, Pencil, MapPin, Trash2, Users, X, Zap } from "lucid
 
 export const Route = createFileRoute("/_authenticated/my-territory")({
   head: () => ({ meta: [{ title: "My Territory — Turf Invaders" }] }),
+  // Field + managers only (fence audit 2026-12-26): everyone else used to
+  // fall through to AdminTerritory (turf drawing, ZIP assigns).
+  beforeLoad: requireRoleBeforeLoad([...MANAGER_ROLES, "canvasser"]),
   component: MyTerritoryPage,
 });
 

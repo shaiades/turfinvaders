@@ -151,6 +151,13 @@ const CANVASSER_ALLOWED = [
 // itself redirects pre-launch reps.
 const SALES_REP_ALLOWED = ["/close-kombat", "/my-purpose", "/role-cards"];
 
+// HR and bookkeeper fences (fence audit 2026-12-26): the office pair had no
+// AppShell rule at all, so unguarded field routes (/field, /log, wrap,
+// territory) rendered canvasser screens for them. Routes carry their own
+// beforeLoad now; this is the same belt-and-suspenders the field roles get.
+const HR_ALLOWED = ["/dashboard", "/users", "/reports", "/canvassers", "/learn", "/role-cards"];
+const BOOKKEEPER_ALLOWED = ["/reports", "/learn", "/role-cards"];
+
 export function AppShell({ children }: { children: ReactNode }) {
   const { user, role, realRole, experienceRole, displayName, realDisplayName, accessRevoked } =
     useAuth();
@@ -344,6 +351,24 @@ export function AppShell({ children }: { children: ReactNode }) {
     const allowed = pathname === "/office" || pathname.startsWith("/office/");
     if (!allowed) {
       router.navigate({ to: "/office", search: { tab: "clock" }, replace: true });
+    }
+  }, [role, pathname, router]);
+
+  // HR guard (fence audit 2026-12-26): console, People, profiles, reports.
+  useEffect(() => {
+    if (role !== "hr") return;
+    const allowed = HR_ALLOWED.some((p) => pathname === p || pathname.startsWith(p + "/"));
+    if (!allowed) {
+      router.navigate({ to: "/dashboard", search: { tab: "timesheets" }, replace: true });
+    }
+  }, [role, pathname, router]);
+
+  // Bookkeeper guard: the books live on /reports.
+  useEffect(() => {
+    if (role !== "bookkeeper") return;
+    const allowed = BOOKKEEPER_ALLOWED.some((p) => pathname === p || pathname.startsWith(p + "/"));
+    if (!allowed) {
+      router.navigate({ to: "/reports", search: { tab: "exports" }, replace: true });
     }
   }, [role, pathname, router]);
 

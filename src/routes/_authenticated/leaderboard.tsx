@@ -4,10 +4,13 @@ import { StillInHouseQueue } from "@/components/StillInHouseQueue";
 import { CanvasserLeaderboard } from "@/components/CanvasserLeaderboard";
 import { useAuth } from "@/hooks/useAuth";
 import { isAdminRole } from "@/lib/role-policy";
+import { requireRoleBeforeLoad, MANAGER_ROLES } from "@/lib/roles";
 import { Trophy } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/leaderboard")({
   head: () => ({ meta: [{ title: "Leaderboard — Turf Invaders" }] }),
+  // Field + managers only (fence audit 2026-12-26).
+  beforeLoad: requireRoleBeforeLoad([...MANAGER_ROLES, "canvasser"]),
   component: LeaderboardPage,
 });
 

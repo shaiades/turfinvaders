@@ -334,7 +334,8 @@ function VisibilityChip({ on }: { on: boolean }) {
 /** HR (Zuleyma): the whole time & attendance surface — the review queue,
  *  day-off queue, timesheet editor with the range views, the Absence and
  *  Passes dialogs — plus push alerts for flagged punches and day-off
- *  requests. No fleet ops, no settings, no payroll dollars (the server
+ *  requests. No fleet ops, no settings — payroll SHE reads on /reports
+ *  (PAYROLL_READ_ROLES gained hr in the console build; the server
  *  enforces all three regardless of what renders). Deep links from
  *  elsewhere (?week=&person=) land the same way they do for Admins. */
 function HrDashboard() {

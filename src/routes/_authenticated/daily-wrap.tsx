@@ -13,7 +13,7 @@ import { addDaysISO, laTodayISO, reportDates } from "@/lib/dates";
 import { useClockPresence, useDailyWrapRows, type WrapRow } from "@/hooks/useDailyWrapRows";
 import { useAuth } from "@/hooks/useAuth";
 import { useArcadeFlags } from "@/hooks/useArcadeFlags";
-import { isManagerRole } from "@/lib/roles";
+import { isManagerRole, requireRoleBeforeLoad, MANAGER_ROLES } from "@/lib/roles";
 import { sumLogCounters, useTodayLogs } from "@/hooks/useDailyLogs";
 import { getNextDayCounts } from "@/lib/dispatch.functions";
 
@@ -24,6 +24,8 @@ const rawTable = (name: string) =>
 
 export const Route = createFileRoute("/_authenticated/daily-wrap")({
   head: () => ({ meta: [{ title: "Daily Wrap-Up — Turf Invaders" }] }),
+  // Field + managers only (fence audit 2026-12-26).
+  beforeLoad: requireRoleBeforeLoad([...MANAGER_ROLES, "canvasser"]),
   component: DailyWrap,
 });
 
