@@ -1,10 +1,13 @@
 import { createFileRoute, Navigate, useNavigate } from "@tanstack/react-router";
 import { useAuth } from "@/hooks/useAuth";
-import { isAdminRole } from "@/lib/roles";
+import { isAdminRole, requireRoleBeforeLoad, MANAGER_ROLES } from "@/lib/roles";
 import { ActiveRun } from "@/components/ActiveRun";
 
 export const Route = createFileRoute("/_authenticated/field")({
   head: () => ({ meta: [{ title: "Active Run — Turf Invaders" }] }),
+  // Field + managers only (fence audit 2026-12-26): HR/bookkeeper could open
+  // this and a stray tally tap would write field_pins under their uid.
+  beforeLoad: requireRoleBeforeLoad([...MANAGER_ROLES, "canvasser"]),
   component: FieldPage,
 });
 

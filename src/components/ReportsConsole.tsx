@@ -89,9 +89,9 @@ export function ReportsConsole({
   tab: ReportsTab;
   onTabChange: (t: ReportsTab) => void;
 }) {
-  // HR reads attendance, never dollars: the Payroll tab/card hide for roles
-  // outside the payroll-read tier (RLS + the paycheck server fns enforce the
-  // same boundary regardless of what renders).
+  // The Payroll tab/card render only for the payroll-read tier — which
+  // includes HR since the console build (2026-12-18). RLS + the paycheck
+  // server fns enforce the same boundary regardless of what renders.
   const { role } = useAuth();
   const payrollAccess = !!role && (PAYROLL_READ_ROLES as readonly string[]).includes(role);
   const effectiveTab: ReportsTab = payrollAccess ? tab : "exports";
